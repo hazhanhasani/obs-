@@ -6,6 +6,9 @@ This project is still in alpha; stable release guarantees and migration automati
 
 ## [Unreleased]
 
+- Add a bounded, named scene library per channel, with draft-only load, update, and removal.
+- Duplicate text and media layers with independent IDs, history and existing resource limits.
+
 - Redesign shared control-desk and scene-editor surfaces for consistent responsive RTL operation.
 - Display verified panel connection status rather than a hard-coded online label.
 - Coalesce dashboard refreshes, back off idle polling, and stop hidden-tab preview work.

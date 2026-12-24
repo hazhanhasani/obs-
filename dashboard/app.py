@@ -25,6 +25,7 @@ from destinations import DestinationSupervisor, init_table
 from telemetry import ProgressTracker
 from scene import init_scene_db, scene_for, save_scene, remove_scene, is_scene_media_used, scene_command, preflight_scene, validate_scene, validate_text_layers, scene_snapshot_command
 from scene_geometry import canvas_size, CANVAS_PRESETS
+import scene_library
 from PIL import Image, UnidentifiedImageError
 
 ROOT = Path(__file__).resolve().parent
@@ -265,6 +266,7 @@ login_lock = threading.Lock()
 async def lifespan(app):
     init_db()
     init_scene_db(connect)
+    scene_library.init_scene_library(connect)
     init_table(connect)
     controller.start()
     destination_manager.start()
@@ -437,6 +439,7 @@ def remove_channel(request: Request, channel: str):
         row = db.execute("SELECT id FROM channels WHERE id=?", (channel,)).fetchone()
         if not row:
             raise HTTPException(status_code=404)
+        scene_library.remove_channel_library(db, channel)
         db.execute("DELETE FROM channels WHERE id=?", (channel,))
     destination_manager.delete_channel(channel)
     remove_scene(connect, channel)
@@ -527,11 +530,14 @@ async def upload(request: Request, file: UploadFile = File(...)):
 def delete_media(request: Request, media_id: int):
     authorize(request, unsafe=True)
     with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT file FROM media WHERE id=?", (media_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404)
         if db.execute("SELECT count(*) FROM channels WHERE file=?", (row["file"],)).fetchone()[0] or is_scene_media_used(connect, row["file"]):
             raise HTTPException(status_code=409, detail="این فایل به یک کانال متصل است.")
+        if scene_library.references_media(db, row["file"]):
+            raise HTTPException(status_code=409, detail="این فایل در کتابخانه صحنه استفاده شده است.")
         db.execute("DELETE FROM media WHERE id=?", (media_id,))
     (MEDIA / row["file"]).unlink(missing_ok=True)
     return {"ok": True}
@@ -584,6 +590,58 @@ class SceneInput(BaseModel):
     )
     layers: list[SceneLayerInput] = Field(default_factory=list, max_length=8)
     text_layers: list[SceneTextInput] | None = Field(default=None, max_length=5)
+
+
+class LibrarySceneInput(SceneInput):
+    canvas_preset: str = Field(pattern=r"^(landscape|landscape_fullhd|portrait|portrait_fullhd)$")
+    text_layers: list[SceneTextInput] = Field(max_length=5)
+
+
+class LibrarySaveInput(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    scene: LibrarySceneInput
+
+
+def library_result(work):
+    try:
+        return work()
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except scene_library.SceneConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@app.get("/api/channels/{channel}/scene/library")
+def list_scene_drafts(request: Request, channel: str):
+    authorize(request)
+    return {"scenes": library_result(lambda: scene_library.list_scenes(connect, channel))}
+
+
+@app.post("/api/channels/{channel}/scene/library", status_code=201)
+def create_scene_draft(request: Request, channel: str, body: LibrarySaveInput):
+    authorize(request, unsafe=True)
+    return library_result(lambda: scene_library.store_scene(connect, channel, body.name, body.scene))
+
+
+@app.get("/api/channels/{channel}/scene/library/{scene_id}")
+def get_scene_draft(request: Request, channel: str, scene_id: str):
+    authorize(request)
+    return library_result(lambda: scene_library.get_scene_draft(connect, channel, scene_id))
+
+
+@app.put("/api/channels/{channel}/scene/library/{scene_id}")
+def update_scene_draft(request: Request, channel: str, scene_id: str, body: LibrarySaveInput):
+    authorize(request, unsafe=True)
+    return library_result(lambda: scene_library.store_scene(connect, channel, body.name, body.scene, scene_id))
+
+
+@app.delete("/api/channels/{channel}/scene/library/{scene_id}")
+def delete_scene_draft(request: Request, channel: str, scene_id: str):
+    authorize(request, unsafe=True)
+    library_result(lambda: scene_library.remove_draft(connect, channel, scene_id))
+    return {"ok": True}
 
 
 @app.get("/api/channels/{channel}/scene")

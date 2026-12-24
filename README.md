@@ -55,6 +55,7 @@ Unlike a traditional desktop-based streaming setup, **StreamCore runs its media 
 | Visual scene studio with simultaneous videos and still image overlays | ✅ Implemented (alpha) |
 | Persian/English text layers and timed Fade / Slide / Blink effects | ✅ Implemented (alpha) |
 | Drag-and-resize canvas layers; position, size, opacity, Contain/Cover | ✅ Implemented (alpha) |
+| Named scene library, draft loading and source duplication | ✅ Implemented on development branch; explicit apply preserves existing publication behavior |
 | Multi-channel create/start/stop (up to 8 configured channels) | ✅ Implemented |
 | Authenticated RTL dashboard | ✅ Implemented |
 | Per-channel local FFmpeg FPS / speed / CPU / memory monitoring | ✅ Implemented (alpha) |
@@ -77,7 +78,8 @@ appear when displayed space permits. Positions may extend beyond the output.
 
 [Scene editor guide](docs/SCENE_COMPOSER.md) ·
 [Geometry contract](docs/SCENE_GEOMETRY.md) ·
-[OBS source comparison and limitations](docs/OBS_EDITOR_PARITY.md)
+[OBS source comparison and limitations](docs/OBS_EDITOR_PARITY.md) ·
+[OBS Studio 33.0.3 parity roadmap](docs/superpowers/plans/2026-12-25-obs-studio-parity.md)
 
 The editor is a browser implementation, not a port of native OBS. Rotation,
 cropping, groups, multi-selection and seamless Preview/Program switching are
