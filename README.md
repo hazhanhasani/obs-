@@ -56,6 +56,7 @@ Unlike a traditional desktop-based streaming setup, **StreamCore runs its media 
 | Persian/English text layers and timed Fade / Slide / Blink effects | ✅ Implemented (alpha) |
 | Drag-and-resize canvas layers; position, size, opacity, Contain/Cover | ✅ Implemented (alpha) |
 | Named scene library, draft loading and source duplication | ✅ Implemented on development branch; explicit apply preserves existing publication behavior |
+| Scene audio mixer (base and video layer mute/gain) | ✅ Implemented on development branch; explicit apply |
 | Multi-channel create/start/stop (up to 8 configured channels) | ✅ Implemented |
 | Authenticated RTL dashboard | ✅ Implemented |
 | Per-channel local FFmpeg FPS / speed / CPU / memory monitoring | ✅ Implemented (alpha) |

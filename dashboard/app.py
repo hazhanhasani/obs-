@@ -544,6 +544,8 @@ def delete_media(request: Request, media_id: int):
 
 
 class SceneLayerInput(BaseModel):
+    audio_enabled: bool = False
+    audio_gain_db: float = Field(default=0, ge=-60, le=12, allow_inf_nan=False)
     locked: bool = False
     visible: bool = True
     z_index: int | None = Field(default=None, ge=0, le=1000)
@@ -584,6 +586,8 @@ class SceneTextInput(BaseModel):
 
 
 class SceneInput(BaseModel):
+    audio_base_enabled: bool | None = None
+    audio_base_gain_db: float | None = Field(default=None, ge=-60, le=12, allow_inf_nan=False)
     base_file: str | None = None
     canvas_preset: str | None = Field(
         default=None, pattern=r"^(landscape|landscape_fullhd|portrait|portrait_fullhd)$"
@@ -593,6 +597,8 @@ class SceneInput(BaseModel):
 
 
 class LibrarySceneInput(SceneInput):
+    audio_base_enabled: bool = True
+    audio_base_gain_db: float = Field(default=0, ge=-60, le=12, allow_inf_nan=False)
     canvas_preset: str = Field(pattern=r"^(landscape|landscape_fullhd|portrait|portrait_fullhd)$")
     text_layers: list[SceneTextInput] = Field(max_length=5)
 
@@ -664,7 +670,7 @@ def update_scene(request: Request, channel: str, body: SceneInput):
         preset = body.canvas_preset or saved["canvas_preset"]
         preflight_scene(MEDIA, body.base_file, body.layers, body.text_layers, preset)
         save_scene(connect, channel, body.base_file, body.layers, body.text_layers,
-                   body.canvas_preset)
+                   body.canvas_preset, body.audio_base_enabled, body.audio_base_gain_db)
     except LookupError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     except ValueError as error:
@@ -692,7 +698,7 @@ def render_scene_snapshot(channel: str, body: SceneInput):
                 "SELECT file,kind FROM media"
             )}
         media_layers = [
-            {**layer.model_dump(), "kind": kinds[layer.media_file]}
+            {**layer.model_dump(), "kind": kinds[layer.media_file], "audio_enabled": False}
             for layer in body.layers
         ]
         saved = scene_for(connect, channel)
@@ -705,7 +711,8 @@ def render_scene_snapshot(channel: str, body: SceneInput):
             connect, channel, body.base_file, MEDIA, "unused-preview-output",
             Path(temp) / "rendered_text",
             scene_override={"media": media_layers, "text_layers": text_layers,
-                             "canvas_preset": body.canvas_preset or saved["canvas_preset"]}
+                             "canvas_preset": body.canvas_preset or saved["canvas_preset"],
+                             "audio_base_enabled": False}
         )
         snapshot = scene_snapshot_command(command)
         try:

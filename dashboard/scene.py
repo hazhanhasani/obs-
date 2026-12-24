@@ -4,6 +4,7 @@ One FFmpeg encoder creates a single RTMP output. Independent multistream
 relays copy that encoded feed; each additional video layer costs CPU to decode.
 """
 import json
+import math
 import os
 import re
 import subprocess
@@ -76,9 +77,30 @@ def init_scene_db(connect):
                 if name not in columns:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {declaration}")
 
+        # Preserve existing audio behavior: base audible, overlays muted.
+        for table, columns in (
+            ("scene_settings", (("audio_base_enabled", "INTEGER NOT NULL DEFAULT 1"),
+                                ("audio_base_gain_db", "REAL NOT NULL DEFAULT 0"))),
+            ("scene_layers", (("audio_enabled", "INTEGER NOT NULL DEFAULT 0"),
+                              ("audio_gain_db", "REAL NOT NULL DEFAULT 0"))),
+        ):
+            existing = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
+            for column, declaration in columns:
+                if column not in existing:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
+
+
+def audio_gain(value):
+    gain = float(value)
+    if not math.isfinite(gain) or not -60 <= gain <= 12:
+        raise ValueError("بهرهٔ صدا باید بین منفی ۶۰ و مثبت ۱۲ دسی‌بل باشد.")
+    return gain
+
+
 def _source_metadata(item):
     return {**item, "locked": bool(item.get("locked", False)),
-            "visible": bool(item.get("visible", True))}
+            "visible": bool(item.get("visible", True)),
+            **({"audio_enabled": bool(item["audio_enabled"])} if "audio_enabled" in item else {})}
 
 def _validate_stack_ids(layers, texts):
     ids = [l.layer_id for l in [*layers, *(texts or [])] if hasattr(l, "layer_id")]
@@ -91,7 +113,7 @@ def scene_for(connect, channel):
         if row is None:
             raise LookupError("کانال پیدا نشد.")
         layers = [_source_metadata(dict(x)) for x in db.execute(
-            "SELECT layer_id,media_file,x,y,w,h,fit,opacity,effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index "
+            "SELECT layer_id,media_file,x,y,w,h,fit,opacity,effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index,audio_enabled,audio_gain_db "
             "FROM scene_layers WHERE channel_id=? ORDER BY layer_order", (channel,)
         )]
         text_layers = [_source_metadata(dict(x)) for x in db.execute(
@@ -100,13 +122,15 @@ def scene_for(connect, channel):
             "FROM scene_text_layers WHERE channel_id=? ORDER BY layer_order", (channel,)
         )]
         preset_row = db.execute(
-            "SELECT canvas_preset FROM scene_settings WHERE channel_id=?", (channel,)
+            "SELECT canvas_preset,audio_base_enabled,audio_base_gain_db FROM scene_settings WHERE channel_id=?", (channel,)
         ).fetchone()
         preset = preset_row["canvas_preset"] if preset_row else "landscape"
         width, height = canvas_size(preset)
         return {"channel":channel, "mode":row["mode"],
                 "canvas_preset":preset, "canvas_width":width, "canvas_height":height,
                 "base_file":row["file"] if row["mode"]=="scene" else None,
+                "audio_base_enabled":bool(preset_row["audio_base_enabled"]) if preset_row else True,
+                "audio_base_gain_db":preset_row["audio_base_gain_db"] if preset_row else 0,
                 "layers":layers, "text_layers":text_layers, "desired":bool(row["desired"])}
 
 def validate_scene(connect, base_file, layers):
@@ -134,6 +158,10 @@ def validate_scene(connect, base_file, layers):
                      getattr(l, "duration_sec", 0), getattr(l, "repeat_sec", 0))
         if l.fit not in SUPPORTED_FITS:
             raise ValueError("حالت تناسب تصویر نامعتبر است.")
+        audio_gain(getattr(l,"audio_gain_db",0))
+        if getattr(l,"audio_enabled",False) and (media[l.media_file]!="video" or
+                any(getattr(l,k,0) for k in ("start_sec","duration_sec","repeat_sec"))):
+            raise ValueError("صدا فقط برای لایه ویدئویی بدون زمان‌بندی قابل فعال‌سازی است.")
         if media[l.media_file]=="video":vcount+=1
         elif media[l.media_file]=="image":icount+=1
         else: raise ValueError("نوع رسانه نامعتبر است.")
@@ -162,8 +190,10 @@ def validate_text_layers(items):
         check_timing(item.effect, item.start_sec, item.duration_sec, item.repeat_sec)
 
 
-def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_preset=None):
+def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_preset=None,
+               audio_base_enabled=None, audio_base_gain_db=None):
     media=validate_scene(connect,base_file,layers)
+    if audio_base_gain_db is not None: audio_gain(audio_base_gain_db)
     _validate_stack_ids(layers, text_layers)
     if canvas_preset is not None:
         canvas_size(canvas_preset)
@@ -180,12 +210,13 @@ def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_pre
         db.execute("DELETE FROM scene_layers WHERE channel_id=?", (channel,))
         db.executemany(
             "INSERT INTO scene_layers(channel_id,layer_id,media_file,x,y,w,h,fit,opacity,"
-            "effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index)"
-            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index,audio_enabled,audio_gain_db)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [(channel,l.layer_id,l.media_file,l.x,l.y,l.w,l.h,l.fit,l.opacity,
               getattr(l,"effect","none"),getattr(l,"start_sec",0),
               getattr(l,"duration_sec",0),getattr(l,"repeat_sec",0),i,
-              bool(getattr(l,"locked",False)),bool(getattr(l,"visible",True)),getattr(l,"z_index",None))
+              bool(getattr(l,"locked",False)),bool(getattr(l,"visible",True)),getattr(l,"z_index",None),
+              bool(getattr(l,"audio_enabled",False)),audio_gain(getattr(l,"audio_gain_db",0)))
              for i,l in enumerate(layers)]
         )
         if text_layers is not None:
@@ -204,6 +235,12 @@ def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_pre
                           VALUES(?,?)
                           ON CONFLICT(channel_id) DO UPDATE SET canvas_preset=excluded.canvas_preset""",
                        (channel, canvas_preset))
+        if audio_base_enabled is not None or audio_base_gain_db is not None:
+            db.execute("INSERT OR IGNORE INTO scene_settings(channel_id) VALUES(?)", (channel,))
+            if audio_base_enabled is not None:
+                db.execute("UPDATE scene_settings SET audio_base_enabled=? WHERE channel_id=?", (bool(audio_base_enabled),channel))
+            if audio_base_gain_db is not None:
+                db.execute("UPDATE scene_settings SET audio_base_gain_db=? WHERE channel_id=?", (audio_gain(audio_base_gain_db),channel))
         db.execute("UPDATE channels SET mode='scene',file=? WHERE id=?", (base_file,channel))
     return media
 
@@ -291,7 +328,7 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
             media = [dict(r) for r in db.execute(
                 "SELECT sl.layer_id,sl.media_file,sl.x,sl.y,sl.w,sl.h,sl.fit,sl.opacity,"
                 "sl.effect,sl.start_sec,sl.duration_sec,sl.repeat_sec,"
-                "sl.layer_order,sl.locked,sl.visible,sl.z_index,m.kind FROM scene_layers sl "
+                "sl.layer_order,sl.locked,sl.visible,sl.z_index,sl.audio_enabled,sl.audio_gain_db,m.kind FROM scene_layers sl "
                 "JOIN media m ON m.file=sl.media_file WHERE sl.channel_id=? "
                 "ORDER BY sl.layer_order", (channel,)
             )]
@@ -306,18 +343,21 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
         text_layers = [dict(item) for item in scene_override["text_layers"]]
     if len(media) > MAX_LAYERS or len(text_layers) > MAX_TEXT_LAYERS:
         raise ValueError("تعداد لایه‌های صحنه بیش از حد مجاز است.")
-    if scene_override is None:
-        preset = scene_for(connect, channel)["canvas_preset"]
-    else:
-        preset = scene_override.get("canvas_preset") or scene_for(connect, channel)["canvas_preset"]
+    saved = scene_for(connect, channel)
+    override = scene_override or {}
+    preset = override.get("canvas_preset") or saved["canvas_preset"]
+    base_enabled = override.get("audio_base_enabled")
+    if base_enabled is None: base_enabled = saved["audio_base_enabled"]
+    base_gain = override.get("audio_base_gain_db")
+    if base_gain is None: base_gain = saved["audio_base_gain_db"]
+    audio_sources = []
     width, height = canvas_size(preset)
     if base_file:
         base_path = _media_file(media_root, base_file)
         args = ["-re", "-stream_loop", "-1", "-i", base_path]
-        base_has_audio = _audio_present(base_path)
+        if base_enabled and _audio_present(base_path): audio_sources.append((0,audio_gain(base_gain)))
     else:
         args = ["-re", "-f", "lavfi", "-i", f"testsrc2=size={width}x{height}:rate=25"]
-        base_has_audio = False
     graph = [f"[0:v]fps=25,scale={width}:{height}:force_original_aspect_ratio=decrease,"
              f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,"
              "setsar=1,setpts=PTS-STARTPTS,format=rgba[v0]"]
@@ -346,6 +386,8 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
                 args += ["-re", "-loop", "1", "-framerate", str(FPS), "-i", filename]
             elif layer["kind"] == "video":
                 args += ["-re", "-stream_loop", "-1", "-i", filename]
+                if layer.get("audio_enabled") and _audio_present(filename):
+                    audio_sources.append((overlay_index+1,audio_gain(layer.get("audio_gain_db",0))))
             else:
                 raise ValueError("نوع رسانه صحنه نامعتبر است.")
         overlay_index += 1
@@ -353,13 +395,28 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
         previous = f"v{overlay_index}"
     graph.append(f"[{previous}]format=yuv420p[vout]")
     preset, threads, bitrate = scene_encoder_profile()
-    # The base clip supplies audio if possible. Extra videos/images are muted.
-    silence_input_index = overlay_index + 1
-    args += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
-    audio_source = "0:a:0" if base_has_audio else f"{silence_input_index}:a:0"
+    # Keep one video encoder. Only explicitly enabled audio tracks are probed.
+    # The second graph is after the first -map so snapshot generation omits audio.
+    audio_args = []
+    if not audio_sources:
+        silence_input_index = overlay_index + 1
+        args += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        audio_args = ["-map", f"{silence_input_index}:a:0"]
+    elif len(audio_sources)==1:
+        index,gain = audio_sources[0]
+        audio_args = ["-map", f"{index}:a:0"]
+        if gain:
+            audio_args += ["-af", f"volume={gain:g}dB" + (",alimiter=limit=0.95:level=0" if gain>0 else "")]
+    else:
+        streams = [f"[{index}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS,volume={gain:g}dB[a{i}]"
+                   for i,(index,gain) in enumerate(audio_sources)]
+        streams.append("".join(f"[a{i}]" for i in range(len(audio_sources)))+
+                       f"amix=inputs={len(audio_sources)}:normalize=1:dropout_transition=0,alimiter=limit=0.95:level=0[aout]")
+        audio_args = ["-filter_complex", ";".join(streams), "-map", "[aout]"]
     return (["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "warning",
              "-filter_complex_threads", str(threads)] + args +
-            ["-filter_complex", ";".join(graph), "-map", "[vout]", "-map", audio_source,
+            ["-filter_complex", ";".join(graph), "-map", "[vout]"] + audio_args +
+            [
              "-c:v", "libx264", "-threads", str(threads), "-preset", preset,
              "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-r", str(FPS),
              "-g", "50", "-b:v", f"{bitrate}k", "-maxrate", f"{bitrate}k",

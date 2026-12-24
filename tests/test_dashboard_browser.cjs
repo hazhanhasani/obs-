@@ -83,3 +83,31 @@ test("named scenes persist and load into draft without changing program",async()
  assert.deepEqual(errors,[]);
  await context.close();
 });
+
+test("audio mixer controls persist with the selected scene",async()=>{
+ const context=await browser.newContext({viewport:{width:1440,height:900}});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ const waitScene=page.waitForResponse(r=>r.url().endsWith("/api/channels/main/scene"));
+ await page.locator('[data-page="scene"]').click();await waitScene;
+ await page.locator("#scene-audio summary").click({timeout:1500});
+ await page.locator("#scene-audio-base-enabled").uncheck();
+ await page.locator("#scene-audio-base-gain").fill("-10");
+ await page.locator("#scene-audio-base-gain").press("Tab");
+ await page.locator("#scene-media").selectOption("black.mp4");
+ await page.locator("#scene-add").click();
+ await page.locator("#scene-audio-layer-enabled").check();
+ await page.locator("#scene-audio-layer-gain").fill("-4");
+ await page.locator("#scene-audio-layer-gain").press("Tab");
+ const saved=page.waitForResponse(r=>r.url().endsWith("/api/channels/main/scene")&&r.request().method()==="PUT");
+ await page.locator("#scene-save").click();
+ const response=await saved;assert.equal(response.status(),200);
+ const scene=(await response.json()).scene;
+ assert.equal(scene.audio_base_enabled,false);assert.equal(scene.audio_base_gain_db,-10);
+ assert.equal(scene.layers[0].audio_enabled,true);assert.equal(scene.layers[0].audio_gain_db,-4);
+ assert.deepEqual(errors,[]);
+ await context.close();
+});

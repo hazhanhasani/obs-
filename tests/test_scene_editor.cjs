@@ -76,7 +76,7 @@ function harness({canvasWidth=1000,canvasHeight=562.5,pointerEvents=true}={}) {
   const api=async (url,options)=>{
     if(!options)return {base_file:null,layers:[layer]};
     saved=JSON.parse(options.body);
-    return {ok:true,scene:{canvas_preset:saved.canvas_preset,layers:saved.layers,text_layers:saved.text_layers}};
+    return {ok:true,scene:{...saved}};
   };
   window.StreamCoreScene.init({api,toast(){},page(){}});
   const media=[{id:7,file:"logo.png",name:"Brand logo",kind:"image"}];
