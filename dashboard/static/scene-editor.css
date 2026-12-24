@@ -193,3 +193,17 @@
 .scene-props{border-color:#39495b}
 .scene-layout-bar{gap:6px;flex-wrap:wrap}
 .scene-panel-row .field{border-color:#405064}
+
+.scene-library{border:1px solid var(--line);border-radius:11px;margin-top:14px;background:#141e2a;padding:12px}
+.scene-library summary{cursor:pointer;font-weight:700;color:#e3edf8;padding:4px;line-height:1.6}
+.scene-library summary .caption-mini{margin-inline-start:8px;font-weight:400;direction:ltr;display:inline-block}
+.scene-library-body{padding-top:8px}
+.scene-library-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.scene-library-buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.scene-library-buttons button{min-height:42px}
+.scene-library-body [role=status]{min-height:1.5em;margin-block:10px 0}
+@media(max-width:620px){
+  .scene-library-fields{grid-template-columns:minmax(0,1fr)}
+  .scene-library-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .scene-library-buttons button{font-size:11px;white-space:normal;line-height:1.4;padding:10px 6px}
+}

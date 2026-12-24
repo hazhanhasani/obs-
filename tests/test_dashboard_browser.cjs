@@ -41,3 +41,45 @@ for(const width of [390,1440])test("responsive control desk "+width,async()=>{
  assert.deepEqual(errors,[]);
  await context.close();
 });
+
+test("named scenes persist and load into draft without changing program",async()=>{
+ const context=await browser.newContext({viewport:{width:1440,height:900}});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ const waitScene=page.waitForResponse(r=>r.url().endsWith("/api/channels/main/scene"));
+ await page.locator('[data-page="scene"]').click();await waitScene;
+ await page.locator("#scene-library summary").click({timeout:1500});
+ await page.locator("#scene-canvas-preset").selectOption("portrait");
+ await page.locator("#scene-library-name").fill("آغاز برنامه");
+ await page.locator("#scene-library-create").click();
+ await page.locator("#scene-library-select option").filter({hasText:"آغاز برنامه"}).waitFor({state:"attached"});
+ await page.locator("#scene-canvas-preset").selectOption("landscape");
+ await page.locator("#scene-library-load").click();
+ await page.waitForFunction(()=>document.querySelector("#scene-canvas-preset").value==="portrait");
+ assert.equal(await page.locator("#scene-draft-indicator").isVisible(),true);
+ const program=await page.evaluate(async()=>await (await fetch("/api/channels/main/scene")).json());
+ assert.equal(program.canvas_preset,"landscape");
+ await page.locator("#scene-undo").click();
+ assert.equal(await page.locator("#scene-canvas-preset").inputValue(),"landscape");
+ await page.locator("#scene-library-name").fill("پایان برنامه");
+ await page.locator("#scene-library-update").click();
+ await page.locator("#scene-library-select option").filter({hasText:"پایان برنامه"}).waitFor({state:"attached"});
+ page.once("dialog", dialog=>dialog.accept());
+ await page.locator("#scene-library-delete").click();
+ await page.waitForFunction(()=>document.querySelector("#scene-library-select").options.length===1);
+ // Duplicating a source copies its properties but keeps an independent ID and undo.
+ await page.locator("#scene-add-text").click();
+ await page.locator("#scene-text-input").fill("Test caption");
+ await page.locator("#scene-duplicate-selected").click({timeout:1500});
+ assert.equal(await page.locator("#scene-layer-list [data-select-layer]").count(),2);
+ assert.equal(await page.locator("#scene-text-input").inputValue(),"Test caption");
+ const ids=await page.locator("#scene-layer-list [data-select-layer]").evaluateAll(rows=>rows.map(r=>r.dataset.selectLayer));
+ assert.equal(new Set(ids).size,2);
+ await page.locator("#scene-undo").click();
+ assert.equal(await page.locator("#scene-layer-list [data-select-layer]").count(),1);
+ assert.deepEqual(errors,[]);
+ await context.close();
+});
