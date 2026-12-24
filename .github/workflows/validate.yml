@@ -1,12 +1,13 @@
 name: Validate StreamCore
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,7 +24,7 @@ jobs:
           node --check dashboard/static/app.js
           node --check dashboard/static/scene-editor.js
           node --test tests/test_scene_editor.cjs tests/test_scene_transform.cjs
-          node --test tests/test_telemetry_ui.cjs tests/test_player_recovery.cjs
+          node --test tests/test_telemetry_ui.cjs tests/test_player_recovery.cjs tests/test_dashboard_refresh.cjs
           python -m compileall -q dashboard
           cp .env.example .env
           docker compose --profile legacy-demo --profile legacy-file config --quiet

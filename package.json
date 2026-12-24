@@ -2,7 +2,7 @@
   "name": "streamcore-browser-tests",
   "private": true,
   "scripts": {
-    "test:browser": "node --test tests/test_scene_interactions.cjs"
+    "test:browser": "node --test tests/test_scene_interactions.cjs tests/test_dashboard_browser.cjs"
   },
   "devDependencies": {
     "playwright": "1.56.1"

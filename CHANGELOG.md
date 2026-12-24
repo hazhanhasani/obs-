@@ -4,6 +4,15 @@ All significant StreamCore changes are documented here.
 
 This project is still in alpha; stable release guarantees and migration automation are not yet available.
 
+## [Unreleased]
+
+- Redesign shared control-desk and scene-editor surfaces for consistent responsive RTL operation.
+- Display verified panel connection status rather than a hard-coded online label.
+- Coalesce dashboard refreshes, back off idle polling, and stop hidden-tab preview work.
+- Preserve unsaved source selection across refreshes and reject images as file-publishing input.
+- Serialize video poster decoding and cache completed output atomically.
+- Make the HLS remux on demand; add regression tests and a measured request-count audit.
+
 ## [0.9.1-alpha] — 2026-10-19
 
 ### Fixed
