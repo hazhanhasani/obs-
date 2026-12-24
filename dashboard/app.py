@@ -390,8 +390,11 @@ def configure(request: Request, channel: str, body: ChannelConfig):
         raise HTTPException(status_code=422, detail="نوع منبع معتبر نیست.")
     if body.mode == "file":
         with connect() as db:
-            media = db.execute("SELECT file FROM media WHERE file=?", (body.file,)).fetchone()
-        if not media or not (MEDIA / media["file"]).is_file():
+            media = db.execute("SELECT file,kind FROM media WHERE file=?", (body.file,)).fetchone()
+        if not media or media["kind"] != "video":
+            raise HTTPException(status_code=422, detail="منبع پخش فایل باید یک ویدئوی H.264 معتبر باشد.")
+        source = (MEDIA / media["file"]).resolve()
+        if not source.is_relative_to(MEDIA) or not source.is_file():
             raise HTTPException(status_code=422, detail="فایل انتخاب‌شده وجود ندارد.")
     with connect() as db:
         row = db.execute("SELECT desired FROM channels WHERE id=?", (channel,)).fetchone()
@@ -722,6 +725,9 @@ def scene_test_pattern(request: Request, preset: str = "landscape"):
                         headers={"Cache-Control": "private, max-age=3600"})
 
 
+# Only one auxiliary video decoder at a time; a shared VPS must prioritize live encoders.
+_poster_guard = threading.Lock()
+
 @app.get("/api/media/poster/{media_id}")
 def media_poster(request: Request, media_id: int):
     authorize(request)
@@ -737,16 +743,28 @@ def media_poster(request: Request, media_id: int):
     thumbnail_dir = DATA / "posters"
     thumbnail_dir.mkdir(parents=True, exist_ok=True)
     thumbnail = thumbnail_dir / (path.stem + ".jpg")
-    if not thumbnail.is_file():
+    if not thumbnail.is_file() or thumbnail.stat().st_size == 0:
+        if not _poster_guard.acquire(timeout=16):
+            raise HTTPException(status_code=503, detail="سرور در حال ساخت پیش‌نمایش است؛ کمی بعد دوباره امتحان کنید.")
+        temporary = thumbnail.with_suffix(".tmp.jpg")
         try:
-            subprocess.run(
-                ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-                 "-i", str(path), "-vf", "scale=480:-2", "-frames:v", "1",
-                 str(thumbnail)], check=True, capture_output=True, timeout=15
-            )
-        except (OSError, subprocess.SubprocessError) as error:
-            thumbnail.unlink(missing_ok=True)
+            # Recheck after acquiring the lock: concurrent requests for the same
+            # immutable upload share the first completed image, not a second FFmpeg.
+            if not thumbnail.is_file() or thumbnail.stat().st_size == 0:
+                subprocess.run(
+                    ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                     "-threads", "1", "-i", str(path), "-filter_threads", "1",
+                     "-vf", "scale=480:-2", "-frames:v", "1", "-threads", "1",
+                     str(temporary)], check=True, capture_output=True, timeout=15
+                )
+                if not temporary.is_file() or temporary.stat().st_size == 0:
+                    raise ValueError("Blank thumbnail")
+                temporary.replace(thumbnail)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            temporary.unlink(missing_ok=True)
             raise HTTPException(status_code=422, detail="امکان ساخت تصویر بندانگشتی نیست.") from error
+        finally:
+            _poster_guard.release()
     return FileResponse(thumbnail, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
 

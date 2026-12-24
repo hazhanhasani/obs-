@@ -3,7 +3,7 @@ rtsp: false
 rtmp: true
 hls: true
 hlsVariant: fmp4
-hlsAlwaysRemux: true
+hlsAlwaysRemux: false
 webrtc: false
 srt: false
 api: false

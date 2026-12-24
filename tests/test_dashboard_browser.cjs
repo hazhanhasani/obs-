@@ -1,0 +1,43 @@
+"use strict";
+const {test,before,after}=require("node:test");
+const assert=require("node:assert/strict");
+const {chromium}=require("playwright");
+const {spawn}=require("node:child_process");
+const net=require("node:net");
+let browser,server,url,serverLog="";
+before(async()=>{
+ const port=await new Promise(resolve=>{const s=net.createServer();s.listen(0,"127.0.0.1",()=>{const p=s.address().port;s.close(()=>resolve(p));});});
+ url="http://127.0.0.1:"+port;server=spawn(process.env.PYTHON||"python",["tests/scene_browser_server.py",String(port)]);
+ server.stderr.on("data",d=>serverLog+=d);
+ for(let i=0;i<100;i++){if(server.exitCode!==null)throw Error(serverLog);try{if((await fetch(url+"/health")).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));if(i===99)throw Error(serverLog);}
+ browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:["--no-sandbox","--disable-dev-shm-usage"]});
+});
+after(async()=>{await browser?.close();server?.kill();});
+for(const width of [390,1440])test("responsive control desk "+width,async()=>{
+ const context=await browser.newContext({viewport:{width,height:900},isMobile:width<600,hasTouch:width<600});
+ const page=await context.newPage();const errors=[];
+ page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.route("**/favicon.ico",route=>route.fulfill({status:204}));
+ await page.goto(url);await page.locator("#login-page").waitFor({state:"visible"});
+ if(process.env.DASHBOARD_SCREENSHOT_DIR&&width===390)await page.screenshot({path:process.env.DASHBOARD_SCREENSHOT_DIR+"/login-mobile.png"});
+ await page.locator("#username").fill("browseradmin");await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ if(process.env.DASHBOARD_SCREENSHOT_DIR)await page.screenshot({path:process.env.DASHBOARD_SCREENSHOT_DIR+"/dashboard-"+width+".png",fullPage:true});
+ assert.equal(await page.locator("#source-select").inputValue(),"test");
+ await page.locator("#source-select").selectOption("file");await page.locator("#media-select").selectOption("black.mp4");
+ // A real fresh status request should not overwrite an unsaved draft.
+ const statusResponse=page.waitForResponse(r=>r.url().endsWith("/api/overview"));
+ await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+ await statusResponse;
+ assert.equal(await page.locator("#source-select").inputValue(),"file");
+ assert.equal(await page.locator("#media-select").inputValue(),"black.mp4");
+ for(const view of ["channels","media","destinations","scene","system","dashboard"]){
+   if(width<600)await page.locator("#menu-toggle").click();
+   await page.locator('[data-page="'+view+'"]').click();
+   await page.locator('[data-view="'+view+'"]').waitFor({state:"visible"});
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true,"document overflow on "+view);
+ }
+ assert.deepEqual(errors,[]);
+ await context.close();
+});

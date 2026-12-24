@@ -184,3 +184,12 @@
 .scene-workspace.scene-pan-mode .scene-canvas{touch-action:auto;cursor:grab}
 .scene-workspace.scene-pan-mode .scene-items,.scene-workspace.scene-pan-mode .scene-handle{pointer-events:none}
 .scene-workspace.scene-panning .scene-canvas{cursor:grabbing}
+
+/* Match the control desk while leaving all geometry / hit-target rules intact. */
+.scene-layer-list .scene-list-row{background:#1c2633;border-color:#39495b}
+.scene-layer-list .scene-list-row.active{background:#35271f;border-color:#d9895e}
+.scene-list-name{color:#e5eaf2}
+.scene-list-name small,.scene-notice,.scene-tip{color:#acb8c5}
+.scene-props{border-color:#39495b}
+.scene-layout-bar{gap:6px;flex-wrap:wrap}
+.scene-panel-row .field{border-color:#405064}

@@ -7,10 +7,10 @@
   <meta name="description" content="StreamCore server-side live streaming control center">
   <title>StreamCore | کنترل پخش زنده</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="/assets/styles.css?v=0.9.1">
-  <link rel="stylesheet" href="/assets/scene-editor.css?v=0.9.1">
+  <link rel="stylesheet" href="/assets/styles.css?v=0.9.2">
+  <link rel="stylesheet" href="/assets/scene-editor.css?v=0.9.2">
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.6.15/dist/hls.min.js" defer></script>
-  <script src="/assets/app.js?v=0.7.2" defer></script>
+  <script src="/assets/app.js?v=0.9.2" defer></script>
   <script src="/assets/scene-transform.js?v=0.9.1" defer></script>
   <script src="/assets/scene-editor.js?v=0.9.1" defer></script>
 </head>
@@ -58,7 +58,7 @@
         <span class="top-note">مدیریت متمرکز پخش زنده</span>
       </div>
       <div class="topbar-actions">
-        <span class="server-pill"><span class="dot green"></span><span>سرور آنلاین</span></span>
+        <span class="server-pill"><span id="server-status" data-state="pending" role="status">بررسی ارتباط پنل…</span></span>
         <button id="create-channel" class="primary"><i class="bi bi-plus-lg"></i> ایجاد کانال</button>
         <button id="logout" class="avatar" title="خروج امن" aria-label="خروج از پنل"><i class="bi bi-box-arrow-left"></i></button>
       </div>

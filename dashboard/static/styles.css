@@ -67,3 +67,106 @@
 /* A dismissed mobile drawer must stop intercepting scene gestures immediately,
    including while its closing transition is still visible. */
 @media(max-width:870px){.shell:not(.menu-open) .sidebar{pointer-events:none}}
+
+/* StreamCore control desk — shared lightweight visual system. No external
+   animations, fonts, imagery or JS frameworks are required for these styles. */
+:root {
+  --bg:#10151d;--surface:#181f29;--surface2:#202a36;--line:#303b49;
+  --muted:#a6b0bd;--orange:#ff713d;--green:#51dcb0;--teal:#51dcb0;
+  color:#eef3f8;background:var(--bg);font-size:14px;
+}
+body{background:var(--bg)}
+.shell{grid-template-columns:224px minmax(0,1fr)}
+.sidebar{background:#121923;border-color:var(--line)}
+.brand{justify-content:flex-start;padding-inline:24px;min-height:77px;letter-spacing:-.3px}
+.brand-icon{border-radius:11px;background:var(--orange);box-shadow:none;color:#20120c}
+.side-caption{text-align:start;padding-inline:24px;margin:-6px 0 25px;color:var(--muted);letter-spacing:1px}
+.nav{gap:4px;padding-inline:12px}
+.nav-item{padding:12px 14px;min-height:46px;color:#b8c2ce;border-radius:8px;border:1px solid transparent}
+.nav-item.active{color:#ffb18e;background:#34251f;border:1px solid #5b3b2b;border-inline-start:3px solid var(--orange)}
+.sidebar-footer{background:#121923;color:var(--muted)}
+.topbar{min-height:72px;background:#151c26;border-color:var(--line);padding-inline:26px}
+.topbar-right,.topbar-actions{gap:13px}
+.topbar h1{font-size:16px;font-weight:700}
+.top-note{color:var(--muted)}
+.main{padding:24px 26px 40px;max-width:1536px}
+.section-title{align-items:center;margin-bottom:20px}
+.section-title h2{font-size:clamp(20px,2.1vw,27px);line-height:1.55;letter-spacing:-.4px}
+.eyebrow{color:#95a7bb;font-weight:700;font-size:10px;letter-spacing:1.1px}
+.panel,.control-column,.channel-card,.stat {
+  background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:none;
+}
+.panel,.control-column{padding:20px}
+.broadcast-grid{grid-template-columns:minmax(0,1.8fr) minmax(310px,.9fr);gap:18px}
+.preview{border-radius:12px;border-color:#394858;background:#090e16;min-height:260px;height:clamp(280px,32vw,440px)}
+.preview-placeholder{background:radial-gradient(ellipse at 50% 25%,#223444,#141e2a 62%,#0e151e);color:#e2ebf5;text-align:center;padding:18px}
+.placeholder-glow{background:#263442;border-color:#475969;width:70px;height:70px}
+.placeholder-glow i{color:#ffae8b;font-size:35px}
+.preview-placeholder span{color:#abb8c6;line-height:1.8}
+.preview-channel{background:#121923e8}
+.stats-grid{gap:12px;margin-top:12px}
+.stat{padding:15px;min-height:123px;gap:8px}
+.stat-icon{background:var(--surface2);border:none;border-radius:8px}
+.stat-label,.stat-foot,.caption-mini,.field-label,.hint,.empty-state,.system-text,.encoder-disclaimer{color:var(--muted)}
+.stat strong{font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}
+.control-column{min-height:0}
+.control-header{font-size:15px;margin-bottom:10px}
+.field{background:#111821;border:1px solid #405064;color:#e5edf5;padding:11px;border-radius:8px;min-height:42px}
+.primary,.secondary,.outline,.soft-button{min-height:44px;border-radius:8px;font-weight:700}
+.primary{background:#ff713d;color:#21130e;border-color:#ff8e63;box-shadow:none}
+.primary:hover{background:#ff976e;transform:none}
+.secondary,.soft-button,.outline{background:#253140;border-color:#415065;color:#e3eaf2}
+.secondary:hover,.outline:hover,.soft-button:hover{background:#303e4d}
+.dot.green{box-shadow:none}
+.server-pill{background:#1d2732;border-color:#394657;color:#b7c9d7;border-radius:8px}
+#server-status::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:7px;background:#a5afba}
+#server-status[data-state=online]::before{background:var(--green)}
+#server-status[data-state=offline]::before{background:#ff927b}
+#server-status[data-state=offline]{color:#ffb5a4}
+.panel-heading h3{font-size:16px;color:#eff4f9}
+.table-wrap{border:1px solid var(--line);border-radius:8px}
+th{background:#202a35;color:#c0ccd8;font-size:12px;font-weight:700}
+td{color:#e0e7f0;border-color:var(--line)}
+.mini-action{background:#253240;border-color:#43556a;color:#dde7f1;border-radius:7px}
+.mini-action.danger{color:#ffb6af}
+.channel-card .channel-id,.destination-info small,.info-row span{color:var(--muted)}
+.channel-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.destination-row{border-color:var(--line)}
+.destination-icon,.media-thumb{background:var(--surface2);border-color:#435166;color:#ffc1aa}
+.encoder-monitor{margin-top:16px}
+.encoder-kpis strong{font-variant-numeric:tabular-nums}
+.login-page{background:radial-gradient(ellipse at 50% 18%,#26323f,#10151d 66%)}
+.login-card{background:var(--surface);border-color:#39495b;border-radius:15px;box-shadow:none}
+.login-card .brand{justify-content:center;padding:0}
+.login-card p,.login-card small{color:var(--muted)}
+.modal,.toast{background:var(--surface);border-color:var(--line);box-shadow:none}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #ffbd97;outline-offset:3px}
+@media (max-width:1190px){.main{padding:20px}.broadcast-grid{grid-template-columns:minmax(0,1.45fr) minmax(285px,.95fr)}.preview{height:320px}}
+@media (max-width:870px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .sidebar{width:224px;right:-240px}
+  .broadcast-grid{grid-template-columns:minmax(0,1fr)}
+  .preview{height:340px}
+}
+@media (max-width:620px){
+  .main{padding:12px 12px 28px}
+  .topbar{padding:10px 12px;gap:8px;min-height:66px;flex-wrap:wrap}
+  .topbar-actions{flex-wrap:wrap;justify-content:flex-end}
+  .server-pill{display:flex;padding:5px 8px;font-size:10px;order:3}
+  .topbar-right,.topbar-actions{gap:8px}
+  .topbar h1{font-size:15px}
+  .topbar .primary{padding:10px 11px;min-height:42px}
+  .section-title{align-items:start;gap:8px}
+  .section-title h2{font-size:20px}
+  .preview{height:250px;min-height:250px}
+  .preview-placeholder{padding:24px 12px 58px;text-align:center}
+  .preview-placeholder span{max-width:90%}
+  .stats-grid{gap:9px}
+  .stat{min-height:111px;padding:12px}
+  .panel,.control-column,.channel-card{padding:14px}
+  .control-column .primary,.control-column .secondary,.control-column .outline{min-height:46px}
+  .login-card{padding:24px}
+}
+@media(prefers-reduced-motion:reduce){
+  .nav-item,.sidebar,.primary,.secondary,.soft-button,.outline{transition:none}
+}
