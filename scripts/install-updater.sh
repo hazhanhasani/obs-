@@ -10,7 +10,6 @@ APP=/opt/streamcore
 command -v flock >/dev/null || { echo "Missing flock (install util-linux)." >&2; exit 1; }
 install -m 0644 "$APP/systemd/streamcore-release-update.service" /etc/systemd/system/
 install -m 0644 "$APP/systemd/streamcore-release-update.timer" /etc/systemd/system/
-chmod 0755 "$APP/scripts/update-release.sh"
 systemctl daemon-reload
 systemctl enable --now streamcore-release-update.timer
 printf 'Stable-release update checks enabled (every 6 hours).\n'
