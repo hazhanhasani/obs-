@@ -307,8 +307,12 @@ function renderDestinations(destinations, channels){
     const klass=d.sending?"green":"gray";
     const pace=d.transport?.pace_deficit_seconds, speed=d.transport?.speed;
     const measured=d.sending && Number.isFinite(pace)&&pace>=0;
+    const rate=d.transport?.mux_bitrate_kbps, bytes=d.transport?.mux_bytes;
     const sendingInfo=d.sending?'<small class="destination-pacing">سرعت ارسال محلی: '+encoderCell(speed,"x")+
-      ' · کسری پیشروی اخیر: '+(measured?encoderCell(pace," ثانیه"):"—")+'</small>':"";
+      ' · کسری پیشروی اخیر: '+(measured?encoderCell(pace," ثانیه"):"—")+'</small>'+
+      '<small class="destination-pacing">نرخ خروجی محلی: '+(Number.isFinite(rate)&&rate>=0?encoderCell(rate," کیلوبیت/ثانیه"):"—")+
+      ' · حجم این اتصال محلی: '+(Number.isSafeInteger(bytes)&&bytes>=0?encoderCell(bytes/1048576," MiB"):"—")+
+      ' · پخش مقصد تأیید نشده</small>':"";
     return '<article class="destination-row"><div class="destination-icon"><i class="bi '+(providersIcons[d.platform]||"bi-broadcast")+'"></i></div>'
       +'<div class="destination-info"><strong>'+esc(d.label)+'</strong>'
       +'<span>'+esc(providers[d.platform]||d.platform)+' · '+esc(d.server_host)+' · '+esc(d.channel_id)+'</span>'

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.7-alpha — local output bitrate diagnostics
+- Measure recent local FFmpeg muxed output rate from validated byte counters and monotonic elapsed time, without extra network traffic or decoding.
+- Clearly label that remote viewer playback is unverified; show unavailable for missing, reset or stale counters.
+
 ## 0.10.6-alpha — lightweight deferred update checks
 - Discover new releases on the existing timer, then check active streams and imminent scheduling before fetching Git history.
 - Keep ancestry, pre-backup and pre-rollout safety checks intact; check-only behavior is unchanged.

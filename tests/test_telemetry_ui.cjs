@@ -61,3 +61,21 @@ test("monitoring view provides authenticated dashboard placeholders", () => {
   }
   assert.match(html, /این شاخص‌ها از خود FFmpeg/);
 });
+
+test("destination shows local muxed bitrate without implying viewer success", () => {
+  const source=fs.readFileSync(path.join(__dirname,"../dashboard/static/app.js"),"utf8");
+  const begin=source.indexOf("function renderDestinations(");
+  const end=source.indexOf("function renderEncoders(",begin);
+  const dom={"dest-channel":{value:"main",dataset:{}},"dest-total":{},"destination-list":{}};
+  const renderer=new Function("state","$","esc","fa","providers","providersIcons",
+    source.slice(begin,end)+"\nreturn renderDestinations;")({channel:"main"},id=>dom[id],s=>String(s??""),String,{telegram:"Telegram"},{});
+  renderer([{id:"d",label:"test",channel_id:"main",platform:"telegram",server_host:"example.com",
+    sending:true,enabled:true,transport:{mux_bitrate_kbps:1234,mux_bytes:1500000,speed:1}}],[{id:"main",name:"main"}]);
+  assert.match(dom["destination-list"].innerHTML,/نرخ خروجی محلی/);
+  assert.match(dom["destination-list"].innerHTML,/کیلوبیت/);
+  assert.match(dom["destination-list"].innerHTML,/حجم این اتصال محلی/);
+  assert.match(dom["destination-list"].innerHTML,/پخش مقصد تأیید نشده/);
+  renderer([{id:"d",label:"test",channel_id:"main",platform:"telegram",server_host:"example.com",
+    sending:true,enabled:true,transport:{mux_bitrate_kbps:null,mux_bytes:null}}],[{id:"main",name:"main"}]);
+  assert.match(dom["destination-list"].innerHTML,/نرخ خروجی محلی: —/);
+});
