@@ -921,13 +921,24 @@ test("private Telegram document downloads as an attachment and is never a playba
  await context.close();
 });
 
+// The browser suite shares the real isolated SQLite fixture. Earlier workbench
+// tests intentionally persist five visual sources; a subsequent add at capacity
+// is rejected by design. Establish a clean stopped scene for each draft test.
+async function resetDraftFixture(page){
+ const session=await (await page.request.get(url+"/api/session")).json();
+ assert.ok(session.csrf,"authenticated fixture session");
+ const r=await page.request.put(url+"/api/channels/main/scene",{headers:{"X-CSRF-Token":session.csrf},data:{base_file:null,canvas_preset:"landscape",output_profile:"server",layers:[],text_layers:[],audio_base_enabled:true,audio_base_gain_db:0,music:{file:null,enabled:true,gain_db:0}}});
+ assert.equal(r.status(),200,await r.text());
+ const saved=(await r.json()).scene;assert.equal(saved.layers.length,0);assert.equal(saved.text_layers.length,0);
+}
+
 test("scene editor blocks draft changes during its initial asynchronous load",async()=>{
  const context=await browser.newContext({viewport:{width:1440,height:900}});const page=await context.newPage();
  let release,seen;const paused=new Promise(r=>release=r),requested=new Promise(r=>seen=r);
  await page.route("**/api/channels/main/scene",async route=>{if(route.request().method()==="GET"){seen();await paused;}await route.continue();});
  try{
   await page.goto(url);await page.locator("#username").fill("browseradmin");await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();await page.locator("#server-status[data-state=online]").waitFor();
-  await page.locator('[data-page="scene"]').click();await requested;
+  await resetDraftFixture(page);await page.locator('[data-page="scene"]').click();await requested;
   assert.equal(await page.locator("#scene-add-solid").isDisabled(),true,"do not accept edits before the selected draft is loaded");
   assert.equal(await page.locator("#scene-save").isDisabled(),true);
   release();await page.locator("#scene-add-solid").click();
@@ -941,6 +952,7 @@ for(const width of [390,1280,1440])test("broadcast control room workflow and dra
  const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
  await page.goto(url);await page.locator("#username").fill("browseradmin");await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
  await page.locator("#server-status[data-state=online]").waitFor();
+ await resetDraftFixture(page);
  assert.equal(await page.locator("#control-workflows #recording-start").count(),1,"recording separated from primary transport");
  assert.equal(await page.locator("#control-workflows #schedule-editor").count(),1);
  assert.equal(await page.locator("#control-workflows #viewer-editor").count(),1);
