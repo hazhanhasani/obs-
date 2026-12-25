@@ -60,6 +60,25 @@ function sourceDraft(){
   return {channel:state.channel,mode:$("source-select").value,file:$("media-select").value,
           playlist:[...(previous?.playlist || currentChannel()?.playlist || [])],clear_playlist:previous?.clear_playlist||false};
 }
+function localDateValue(seconds){
+  if(!seconds)return "";
+  const d=new Date(seconds*1000),pad=n=>String(n).padStart(2,"0");
+  return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes());
+}
+function renderSchedule(selected){
+  const schedule=selected?.schedule,editor=$("schedule-editor");
+  const key=selected?.id+":"+JSON.stringify(schedule||null);
+  if(editor.dataset.key!==key){
+    editor.dataset.key=key;
+    $("schedule-start").value=schedule?.status==="pending"?localDateValue(schedule.start_at):"";
+    $("schedule-end").value=schedule?.status==="pending"?localDateValue(schedule.end_at):"";
+  }
+  const labels={pending:"در انتظار شروع",active:"بازهٔ پخش فعال است",completed:"بازهٔ زمانی پایان یافته",missed:"بازه بدون شروع پخش گذشته",cancelled:"لغو شده"};
+  const format=seconds=>new Date(seconds*1000).toLocaleString("fa-IR");
+  $("schedule-status").textContent=schedule?labels[schedule.status]+" | "+format(schedule.start_at)+" تا "+format(schedule.end_at):"برنامه‌ای ثبت نشده است.";
+  $("schedule-save").disabled=!!selected?.desired;
+  $("schedule-cancel").disabled=!["pending","active"].includes(schedule?.status);
+}
 function render(){
   const data=state.overview, channels=data.channels, media=data.media;
   if(!channels.some(c=>c.id===state.channel))state.channel=channels[0]?.id||"main";
@@ -67,6 +86,7 @@ function render(){
   $("channel-select").innerHTML=channels.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");
   $("channel-select").value=state.channel;
   renderSource(selected,media);
+  renderSchedule(selected);
   $("preview-channel").textContent=selected?.name||"کانال اصلی";
   $("preview-title").textContent=selected?.name||"StreamCore";
   const active=!!selected?.running, desired=!!selected?.desired;
@@ -338,6 +358,21 @@ function setup(){
     toast("صف در پیش‌نویس پاک شد؛ برای اعمال، منبع را ذخیره کنید.");
   });
   document.addEventListener("visibilitychange",onVisibilityChange);
+  $("schedule-form").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const start=Math.floor(new Date($("schedule-start").value).getTime()/1000);
+    const end=Math.floor(new Date($("schedule-end").value).getTime()/1000);
+    if(!Number.isFinite(start)||!Number.isFinite(end)||localDateValue(start)!==$("schedule-start").value||localDateValue(end)!==$("schedule-end").value||start<=Date.now()/1000||end<=start){toast("بازهٔ زمانی معتبر در آینده انتخاب کنید.");return;}
+    const channel=state.channel;
+    $("schedule-save").disabled=true;
+    const ok=await action("/channels/"+channel+"/schedule",{method:"PUT",body:json({start_at:start,end_at:end})});
+    if(state.channel===channel){renderSchedule(currentChannel());if(ok)toast("زمان‌بندی پخش ثبت شد.");}
+  });
+  $("schedule-cancel").addEventListener("click",async()=>{
+    $("schedule-cancel").disabled=true;
+    const ok=await action("/channels/"+state.channel+"/schedule",{method:"DELETE"});
+    renderSchedule(currentChannel());if(ok)toast("برنامهٔ پخش لغو شد.");
+  });
   $("start-channel").addEventListener("click",()=>action("/channels/"+state.channel+"/start",{method:"POST"}));
   $("stop-channel").addEventListener("click",()=>action("/channels/"+state.channel+"/stop",{method:"POST"}));
   $("save-source").addEventListener("click",async()=>{

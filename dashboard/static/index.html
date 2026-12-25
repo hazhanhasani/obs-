@@ -7,10 +7,10 @@
   <meta name="description" content="StreamCore server-side live streaming control center">
   <title>StreamCore | کنترل پخش زنده</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="/assets/styles.css?v=0.9.3">
+  <link rel="stylesheet" href="/assets/styles.css?v=0.9.4">
   <link rel="stylesheet" href="/assets/scene-editor.css?v=0.9.4">
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.6.15/dist/hls.min.js" defer></script>
-  <script src="/assets/app.js?v=0.9.3" defer></script>
+  <script src="/assets/app.js?v=0.9.4" defer></script>
   <script src="/assets/scene-transform.js?v=0.9.1" defer></script>
   <script src="/assets/scene-editor.js?v=0.9.4" defer></script>
 </head>
@@ -107,6 +107,20 @@
               <button id="playlist-clear" class="mini-action danger" type="button">پاک‌کردن صف و انتخاب تصویر تست</button>
             </div>
             <button id="save-source" class="outline"><i class="bi bi-check2-circle"></i> ذخیره منبع پخش</button>
+            <div class="separator"></div>
+            <details id="schedule-editor" class="schedule-editor">
+              <summary>زمان‌بندی پخش</summary>
+              <p class="caption-mini">برای کانال متوقف‌شده، یک بازهٔ زمانی مشخص کنید. منبع ذخیره‌شده در زمان شروع پخش می‌شود. شروع/توقف دستی یا ذخیرهٔ منبع فایل و صف، زمان‌بندی را لغو می‌کند.</p>
+              <p class="schedule-status" id="schedule-status" role="status">برنامه‌ای ثبت نشده است.</p>
+              <form id="schedule-form">
+                <label class="field-label" for="schedule-start">زمان شروع (محلی)</label>
+                <input type="datetime-local" class="field" id="schedule-start" required>
+                <label class="field-label" for="schedule-end">زمان پایان (محلی)</label>
+                <input type="datetime-local" class="field" id="schedule-end" required>
+                <button class="outline" type="submit" id="schedule-save">ثبت برنامه</button>
+              </form>
+              <button class="mini-action danger" type="button" id="schedule-cancel" disabled>لغو برنامه</button>
+            </details>
             <div class="separator"></div>
             <div class="control-header"><span>خروجی پخش</span><span class="caption-mini">HLS</span></div>
             <div class="output-line"><span class="dot green"></span><span>پخش روی وب‌سایت</span><b>HTTPS</b></div>

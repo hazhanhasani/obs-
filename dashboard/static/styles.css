@@ -180,3 +180,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .playlist-actions{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
 .playlist-actions button{min-width:40px;min-height:36px}
 #playlist-editor button:disabled{opacity:.42;cursor:not-allowed}
+
+.schedule-editor{padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--surface2)}
+.schedule-editor summary{cursor:pointer;font-weight:700;line-height:1.6}
+.schedule-editor .caption-mini{line-height:1.8;color:#aab8ca}
+.schedule-status{font-size:12px;line-height:1.8;color:#d4e4f2;overflow-wrap:anywhere}
+.schedule-editor input[type=datetime-local]{direction:ltr}
+#schedule-cancel{margin-top:8px}
+.schedule-editor button:disabled{opacity:.42;cursor:not-allowed}

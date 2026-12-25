@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — broadcast scheduling
+- Persistent one-shot start/stop windows using the existing supervisor; no extra worker.
+- Local-time input, UTC storage, missed-window handling, manual override and cancellation.
+- Deterministic supervisor tests and mobile browser scheduling workflow.
+
+
 ## Unreleased — media playlist
 - Ordered, editable and persistent local video queues (32 items maximum).
 - Compatible files loop with a single publisher and H.264 stream copy.

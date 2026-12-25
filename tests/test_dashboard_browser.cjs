@@ -142,3 +142,34 @@ test("playlist reorder, save, refresh persistence and explicit clear on mobile",
  assert.deepEqual(result.channels.find(c=>c.id==="main").playlist,[]);
  assert.deepEqual(errors,[]);await context.close();
 });
+
+test("schedule saves local date/time and persists after reload, cancels cleanly",async()=>{
+ const context=await browser.newContext({viewport:{width:390,height:900},timezoneId:"Asia/Tehran"});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ await page.locator("#schedule-editor summary").click();
+ const dates=await page.evaluate(()=>{
+   function local(d){return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}
+   const start=new Date(Date.now()+3600000),end=new Date(Date.now()+7200000);
+   return [local(start),local(end),Math.floor(new Date(local(start)).getTime()/1000)];
+ });
+ await page.locator("#schedule-start").fill(dates[0]);await page.locator("#schedule-end").fill(dates[1]);
+ const refreshed=page.waitForResponse(r=>r.url().endsWith("/api/overview"));
+ await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));await refreshed;
+ assert.equal(await page.locator("#schedule-start").inputValue(),dates[0]);
+ const saved=page.waitForResponse(r=>r.url().endsWith("/schedule")&&r.request().method()==="PUT");
+ await page.locator("#schedule-save").click();const response=await saved;assert.equal(response.status(),200);
+ assert.equal((await response.json()).schedule.start_at,dates[2]);
+ await page.reload();await page.locator("#server-status[data-state=online]").waitFor();
+ await page.locator("#schedule-editor summary").click();
+ assert.equal(await page.locator("#schedule-start").inputValue(),dates[0]);
+ assert.equal(await page.locator("#schedule-cancel").isEnabled(),true);
+ const cancelled=page.waitForResponse(r=>r.url().endsWith("/schedule")&&r.request().method()==="DELETE");
+ await page.locator("#schedule-cancel").click();assert.equal((await cancelled).status(),200);
+ await page.waitForFunction(()=>document.querySelector("#schedule-cancel").disabled);
+ assert.ok((await page.locator("#schedule-status").textContent()).includes("لغو شده"));
+ assert.deepEqual(errors,[]);await context.close();
+});
