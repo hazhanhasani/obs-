@@ -226,3 +226,5 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .login-card #login-submit:disabled{background:#283848;border-color:#53677b;color:#e3edf6;opacity:1;cursor:wait;transition:none}
 @media (forced-colors:active){.login-card .login-input:focus-within{outline:2px solid Highlight;border-color:Highlight}.login-card #login-submit:focus-visible{outline:2px solid Highlight}}
 @media (prefers-reduced-motion:reduce){.login-card .login-input{transition:none}}
+
+#preview-latency{color:#c8dfed;font-size:11px;direction:rtl;line-height:1.55}.destination-info .destination-pacing{color:#b4d7e8;line-height:1.7;white-space:normal;overflow-wrap:anywhere}

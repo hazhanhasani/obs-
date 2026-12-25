@@ -229,13 +229,13 @@
     $("scene-draft-indicator").hidden=false;
     invalidateActualPreview();
     $("scene-save").disabled=saving;
-    $("scene-note").textContent="تغییرات ذخیره‌نشده‌اند. ابتدا رندر واقعی را بررسی کنید، سپس ذخیره کنید.";
+    $("scene-note").dataset.state="dirty";$("scene-note").textContent="تغییرات ذخیره‌نشده — رندر را بررسی و سپس اعمال کنید.";
   }
   function resetDirty(){
     dirty=false;
     $("scene-draft-indicator").hidden=true;
     $("scene-save").disabled=true;
-    $("scene-note").textContent="صحنه ذخیره شد. این پیش‌نمایش قابل ویرایش و تقریبی است؛ برای تطبیق دقیق از رندر FFmpeg استفاده کنید.";
+    $("scene-note").dataset.state="clean";$("scene-note").textContent="بدون تغییر ذخیره‌نشده — پیش‌نمایش تقریبی است.";
   }
   function fillChoices(){
     const choices=media.filter(m=>m.kind==="video").map(m=>'<option value="'+safe(m.file)+'">'+safe(m.name)+'</option>').join("");
@@ -288,17 +288,19 @@
     updateSourcePreviews();updateKeyPreviews();
     state(selected?"selected":"idle");
     function listItem(l,i,textLayer){
-      const icon=textLayer?"bi-fonts":isSolid(l)?"bi-square-fill":byFile(l.media_file)?.kind==="image"?"bi-image":"bi-film";
+      const icon=textLayer?"T":isSolid(l)?"#":byFile(l.media_file)?.kind==="image"?"IMG":"VID";
+      const lockShape=l.locked?"M6 11V8a6 6 0 0 1 12 0v3":"M6 11V8a6 6 0 0 1 11-3";
       const label=textLayer?l.text:isSolid(l)?"رنگ "+l.source_color:fileName(l.media_file);
       return '<div class="scene-list-row '+(l.layer_id===selected?"active":"")+(groupIds.includes(l.layer_id)?" group-selected":"")+'" data-select-layer="'+safe(l.layer_id)+'">'
         +'<button type="button" class="mini-action scene-group-toggle" data-group-layer="'+safe(l.layer_id)+'" aria-label="انتخاب گروهی '+safe(label)+'" aria-pressed="'+groupIds.includes(l.layer_id)+'" '+(l.locked||l.visible===false?'disabled':'')+'>'+(groupIds.includes(l.layer_id)?'✓':'＋')+'</button>'
-        +'<span class="scene-list-icon"><i class="bi '+icon+'"></i></span>'
+        +'<span class="scene-list-icon" aria-hidden="true">'+icon+'</span>'
         +'<span class="scene-list-name">'+safe(label)+'<small>'+(textLayer?"متن ":isSolid(l)?"رنگ ":"رسانه ")+(i+1)+'</small></span>'
+        +'<div class="scene-list-actions">'
         +'<button type="button" data-layer-visible="'+safe(l.layer_id)+'" class="mini-action" aria-label="نمایش لایه" aria-pressed="'+(l.visible!==false)+'">'+(l.visible!==false?'◉':'○')+'</button>'
-        +'<button type="button" data-layer-lock="'+safe(l.layer_id)+'" class="mini-action" aria-label="قفل لایه" aria-pressed="'+!!l.locked+'"><i class="bi '+(l.locked?'bi-lock-fill':'bi-unlock')+'"></i></button>'
-        +'<button data-layer-up="'+safe(l.layer_id)+'" class="mini-action" aria-label="بالا">↑</button>'
-        +'<button data-layer-down="'+safe(l.layer_id)+'" class="mini-action" aria-label="پایین">↓</button>'
-        +'<button data-layer-remove="'+safe(l.layer_id)+'" class="mini-action danger" aria-label="حذف">×</button></div>';
+        +'<button type="button" data-layer-lock="'+safe(l.layer_id)+'" class="mini-action" aria-label="قفل لایه" aria-pressed="'+!!l.locked+'"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="'+lockShape+'"/></svg></button>'
+        +'<button type="button" data-layer-up="'+safe(l.layer_id)+'" class="mini-action" aria-label="بالا">↑</button>'
+        +'<button type="button" data-layer-down="'+safe(l.layer_id)+'" class="mini-action" aria-label="پایین">↓</button>'
+        +'<button type="button" data-layer-remove="'+safe(l.layer_id)+'" class="mini-action danger" aria-label="حذف">×</button></div></div>';
     }
     $("scene-layer-list").innerHTML=[
       ...orderedLayers().slice().reverse().map((l,i)=>listItem(l,i,isText(l)))

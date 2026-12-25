@@ -191,6 +191,7 @@ function render(){
   const playerKey=state.channel+":"+(active?"live":"off");
   if(!document.hidden && state.page==="dashboard" && playerKey!==state.playerKey){updatePlayer(url,active);}
   if(state.page!=="dashboard" && state.playerKey!==null)stopPlayer();
+  renderPreviewLatency(active);
 }
 function stopPlayer(){
   window.StreamCoreMeter?.stop();
@@ -201,6 +202,13 @@ function stopPlayer(){
   if(state.hls){state.hls.destroy();state.hls=null;}
   vid.pause();vid.removeAttribute("src");vid.load();state.playerKey=null;
   const wrapper=vid.closest(".preview");if(wrapper)delete wrapper.dataset.orientation;
+  renderPreviewLatency(false);
+}
+function renderPreviewLatency(active){
+  const node=$("preview-latency");if(!node)return;
+  const player=$("player"),latency=state.hls?.latency;
+  const real=active&&state.page==="dashboard"&&!document.hidden&&player&&!player.paused&&player.readyState>=2&&Number.isFinite(latency)&&latency>0&&latency<=3600;
+  node.textContent=real?"فاصله از لبهٔ پخش: "+latency.toLocaleString("fa-IR",{maximumFractionDigits:1})+" ثانیه":"فاصله از لبهٔ پخش: —";
 }
 function updatePlayer(url,active){
   stopPlayer();state.playerKey=state.channel+":"+(active?"live":"off");
@@ -214,7 +222,7 @@ function updatePlayer(url,active){
     }
   };
   if(window.Hls && Hls.isSupported()){
-    state.hls=new Hls({liveSyncDurationCount:3,maxBufferLength:12});
+    state.hls=new Hls({liveSyncDurationCount:2,liveMaxLatencyDurationCount:4,maxLiveSyncPlaybackRate:1.05,maxBufferLength:12});
     state.hls.loadSource(url);state.hls.attachMedia(video);
     state.hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
     video.onplaying=()=>{$("preview-empty").hidden=true;};
@@ -297,10 +305,14 @@ function renderDestinations(destinations, channels){
   $("destination-list").innerHTML=destinations.map(d=>{
     const status=d.sending?"جریان خروجی فعال":d.enabled?"در انتظار اتصال":"غیرفعال";
     const klass=d.sending?"green":"gray";
+    const pace=d.transport?.pace_deficit_seconds, speed=d.transport?.speed;
+    const measured=d.sending && Number.isFinite(pace)&&pace>=0;
+    const sendingInfo=d.sending?'<small class="destination-pacing">سرعت ارسال محلی: '+encoderCell(speed,"x")+
+      ' · کسری پیشروی اخیر: '+(measured?encoderCell(pace," ثانیه"):"—")+'</small>':"";
     return '<article class="destination-row"><div class="destination-icon"><i class="bi '+(providersIcons[d.platform]||"bi-broadcast")+'"></i></div>'
       +'<div class="destination-info"><strong>'+esc(d.label)+'</strong>'
       +'<span>'+esc(providers[d.platform]||d.platform)+' · '+esc(d.server_host)+' · '+esc(d.channel_id)+'</span>'
-      +'<small><span class="dot '+klass+'"></span>'+status+(d.error?' · '+esc(d.error):'')+'</small></div>'
+      +'<small><span class="dot '+klass+'"></span>'+status+(d.error?' · '+esc(d.error):'')+'</small>'+sendingInfo+'</div>'
       +'<div class="destination-actions"><button class="mini-action" data-toggle-dest="'+esc(d.id)+'" data-next="'+(d.enabled?'false':'true')+'">'+(d.enabled?"غیرفعال کردن":"فعال کردن")+'</button>'
       +'<button class="mini-action" data-rotate-dest="'+esc(d.id)+'">تغییر کلید</button>'
       +'<button class="mini-action danger" data-delete-dest="'+esc(d.id)+'">حذف</button></div></article>';

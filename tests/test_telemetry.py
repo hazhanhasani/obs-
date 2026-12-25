@@ -83,6 +83,26 @@ class ProgressTelemetryTests(unittest.TestCase):
         self.assertEqual(report["speed"], 1.02)
         self.assertEqual(report["state"], "healthy")
 
+    def test_local_media_pace_deficit_is_bounded_and_resets(self):
+        self.tracker.attach("relay", SimpleNamespace(pid=301,stdout=None))
+        self.tracker.record("relay",301,{"frame":"100","out_time_us":"4000000"})
+        self.assertIsNone(self.tracker.snapshot("relay",301,True)["pace_deficit_seconds"])
+        self.now[0]+=5
+        self.tracker.record("relay",301,{"frame":"200","out_time_us":"8000000"})
+        self.now[0]+=5
+        self.tracker.record("relay",301,{"frame":"300","out_time_us":"12000000"})
+        self.assertEqual(self.tracker.snapshot("relay",301,True)["pace_deficit_seconds"],2.0)
+        self.now[0]+=5
+        self.tracker.record("relay",301,{"frame":"400","out_time_us":"1000"})
+        self.assertIsNone(self.tracker.snapshot("relay",301,True)["pace_deficit_seconds"])
+        self.now[0]+=10
+        self.tracker.record("relay",301,{"frame":"500","out_time_us":"10001000"})
+        self.assertEqual(self.tracker.snapshot("relay",301,True)["pace_deficit_seconds"],0.0)
+        self.now[0]+=21
+        self.assertIsNone(self.tracker.snapshot("relay",301,True)["pace_deficit_seconds"])
+        self.tracker.attach("relay",SimpleNamespace(pid=302,stdout=None))
+        self.assertNotIn("out_time_us",self.tracker.snapshot("relay",302,True))
+
 
 if __name__ == "__main__":
     unittest.main()

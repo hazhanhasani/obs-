@@ -7,13 +7,13 @@
   <meta name="description" content="StreamCore server-side live streaming control center">
   <title>StreamCore | کنترل پخش زنده</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="/assets/styles.css?v=0.10.2-login1">
-  <link rel="stylesheet" href="/assets/scene-editor.css?v=0.9.4">
+  <link rel="stylesheet" href="/assets/styles.css?v=0.10.3">
+  <link rel="stylesheet" href="/assets/scene-editor.css?v=0.10.3-studio">
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.6.15/dist/hls.min.js" defer></script>
   <script src="/assets/program-meter.js?v=1" defer></script>
-  <script src="/assets/app.js?v=0.10.2-login1" defer></script>
+  <script src="/assets/app.js?v=0.10.3" defer></script>
   <script src="/assets/scene-transform.js?v=0.9.1" defer></script>
-  <script src="/assets/scene-editor.js?v=0.9.4" defer></script>
+  <script src="/assets/scene-editor.js?v=0.10.3-studio" defer></script>
 </head>
 <body>
 <section id="login-page" class="login-page" hidden>
@@ -48,7 +48,7 @@
     </nav>
     <div class="sidebar-footer">
       <div class="small-online"><span class="dot green"></span> سرویس مستقل روی VPS</div>
-      <small>نسخه آزمایشی v0.10.2</small>
+      <small>نسخه آزمایشی v0.10.3</small>
     </div>
   </aside>
 
@@ -79,7 +79,7 @@
                 <span>کانال را روشن کنید تا تصویر اینجا نمایش داده شود</span>
               </div>
               <div class="preview-top"><span class="live-chip" id="live-chip">OFFLINE</span><span class="preview-channel" id="preview-channel">کانال اصلی</span></div>
-              <div class="preview-bottom"><b id="preview-title">StreamCore Live</b><span id="preview-sub">HLS • Server-Side Streaming</span></div>
+              <div class="preview-bottom"><b id="preview-title">StreamCore Live</b><span id="preview-sub">HLS • Server-Side Streaming</span><span id="preview-latency" title="برآورد فاصله از لبهٔ HLS در مرورگر؛ تأخیر پلتفرم خارجی نیست.">فاصله از لبهٔ پخش: —</span></div>
             </div>
             <section id="program-meter" class="program-meter" data-state="off" aria-label="سنجش صدای برنامه">
               <div class="program-meter-heading">
@@ -265,12 +265,13 @@
           <p class="security-tip"><i class="bi bi-info-circle"></i> مقصد جدید به صورت غیرفعال ذخیره می‌شود. بعد از شروع استریم اصلی، مقصد را فعال کنید. «در حال ارسال» تأیید پخش عمومی در پلتفرم نیست.</p>
         </div>
         <div class="panel destination-panel"><div class="panel-heading"><h3>مقصدهای تعریف‌شده</h3><span id="dest-total" class="caption-mini">۰ مقصد</span></div><div id="destination-list" class="destination-list"><p class="empty-state">هیچ مقصدی ثبت نشده است.</p></div></div>
-        <p class="hint">اینستاگرام ممکن است به حساب واجد شرایط و کلید موقت Live Producer و تأیید نهایی Go Live نیاز داشته باشد.</p>
+        <p class="hint">سرعت و کسری پیشروی، آمار محلی ارسال FFmpeg در حدود ۱۰ ثانیهٔ اخیر هستند، نه تأخیر واقعی بیننده در تلگرام یا سایر پلتفرم‌ها. اگر پیشروی کند است، مصرف منابع و اتصال شبکه را بررسی کنید؛ اگر ارسال هم‌گام است ولی مقصد با تأخیر پخش می‌کند، بافر پلتفرم را جداگانه بررسی کنید.</p><p class="hint">اینستاگرام ممکن است به حساب واجد شرایط و کلید موقت Live Producer و تأیید نهایی Go Live نیاز داشته باشد.</p>
       </section>
-      <section data-view="scene" hidden>
-        <div class="section-title"><div><p class="eyebrow">VISUAL SCENE COMPOSER / <span id="scene-resolution">1280 × 720</span></p><h2>استودیو چیدمان صحنه</h2></div><span class="caption-mini">ویدئوهای هم‌زمان + عکس + لوگو</span></div>
-        <div class="panel">
-          <div class="scene-panel-row">
+      <section data-view="scene" class="studio-view" hidden>
+        <div class="section-title studio-heading"><div><p class="eyebrow">STREAMCORE / STUDIO</p><h2>استودیو صحنه</h2></div><span id="scene-resolution" class="studio-resolution">1280 × 720</span></div>
+        <div class="panel studio-command-deck">
+          <div class="studio-command-row">
+
             <div><label class="field-label" for="scene-channel">کانال پخش</label><select id="scene-channel" class="field"></select></div>
             <div><label class="field-label" for="scene-canvas-preset">قالب خروجی کانال</label>
             <select id="scene-canvas-preset" class="field">
@@ -279,16 +280,70 @@
               <option value="portrait">عمودی 9:16 — 720×1280 (بهینه)</option>
               <option value="portrait_fullhd">عمودی 9:16 — 1080×1920 (سنگین)</option>
             </select></div>
-            <div><label class="field-label" for="scene-base">ویدئوی پس‌زمینه (صدای اصلی)</label><select id="scene-base" class="field"></select></div>
-            <div><label class="field-label" for="scene-media">عکس یا ویدئوی جدید</label><select id="scene-media" class="field"></select></div>
+
+            <div class="studio-apply"><button id="scene-save" class="primary" type="button" disabled><i class="bi bi-save"></i> ذخیره و اعمال صحنه</button></div>
           </div>
-          <div class="scene-controls">
-            <button id="scene-add" class="secondary" type="button"><i class="bi bi-plus-circle"></i> افزودن رسانه</button>
-            <button id="scene-add-solid" class="secondary" type="button"><i class="bi bi-square-fill"></i> افزودن رنگ</button>
-            <button id="scene-add-text" class="secondary" type="button"><i class="bi bi-fonts"></i> افزودن متن</button>
-            <button id="scene-open-media" class="outline" style="width:auto;margin:0" type="button"><i class="bi bi-cloud-upload"></i> آپلود رسانه</button>
-            <button id="scene-save" class="primary" type="button" disabled><i class="bi bi-save"></i> ذخیره و اعمال صحنه</button>
+          <div class="studio-command-status">
+<p class="scene-notice" id="scene-note" data-state="clean">بدون تغییر ذخیره‌نشده</p>
+          <p id="scene-output-bindings" class="scene-output-bindings" aria-live="polite">وضعیت کانال و مقصد پخش پس از بارگذاری نمایش داده می‌شود.</p>
+          <button id="scene-go-telegram" type="button" class="mini-action scene-go-telegram" hidden>ویرایش کانالی که به تلگرام متصل است <i class="bi bi-arrow-left"></i></button>
           </div>
+        </div>
+        <nav class="studio-jump" aria-label="دسترسی سریع ابزارهای استودیو">
+          <a href="#studio-canvas-dock">پیش‌نمایش</a><a href="#studio-sources">منابع</a><a href="#studio-inspector">تنظیمات لایه</a><a href="#studio-settings">صحنه و صدا</a>
+        </nav>
+        <div class="scene-grid studio-grid">
+          <div class="panel studio-canvas-dock" id="studio-canvas-dock">
+            <div class="panel-heading studio-panel-heading"><div><p class="eyebrow">01 · PREVIEW</p><h3 id="scene-ratio-heading">پیش‌نمایش چیدمان ۱۶:۹</h3></div><div class="studio-preview-state"><span class="studio-mode-chip">ویرایش پیش‌نویس</span><span class="scene-draft-indicator" id="scene-draft-indicator" hidden aria-live="polite">● ذخیره‌نشده</span></div></div>
+            <div class="scene-workspace" aria-label="فضای ویرایش صحنه">
+            <div class="scene-canvas" id="scene-canvas">
+              <div class="scene-test-bars" id="scene-colorbars"></div>
+              <img id="scene-base-image" alt="پیش‌نمایش پس‌زمینه" hidden>
+              <div class="scene-items" id="scene-items" tabindex="0" aria-label="لایه‌های قابل جابه‌جایی"></div>
+              <div id="scene-snap-guides" class="scene-snap-guides" aria-hidden="true"></div>
+              <div class="scene-safe-area" id="scene-safe-area" hidden aria-hidden="true"></div>
+
+            </div>
+            </div>
+            <div class="studio-toolbar-title">ابزارهای ویرایش</div><div class="scene-edit-toolbar" role="toolbar" aria-label="ابزارهای تبدیل صحنه">
+              <button id="scene-undo" class="mini-action" type="button" title="Ctrl/⌘ Z" disabled>↶ بازگردانی</button>
+              <button id="scene-redo" class="mini-action" type="button" title="Ctrl/⌘ Shift Z" disabled>↷ انجام دوباره</button>
+              <button id="scene-aspect" class="mini-action" type="button" aria-pressed="false" title="Shift هنگام کشیدن نیز نسبت را حفظ می‌کند">حفظ نسبت</button>
+              <button id="scene-snapping" class="mini-action" type="button" aria-pressed="false" title="Ctrl/⌘ هنگام کشیدن چسبندگی را موقتاً غیرفعال می‌کند">چسبندگی</button>
+              <button id="scene-pan" class="mini-action" type="button" aria-pressed="false" title="حرکت در فضای ویرایش بدون تغییر لایه">دست / حرکت نما</button>
+              <div class="studio-zoom-control">              <label for="scene-zoom">بزرگ‌نمایی</label>
+              <select id="scene-zoom" class="field" aria-label="بزرگ‌نمایی فضای ویرایش">
+                <option value="0.5">50%</option><option value="0.75">75%</option><option value="1" selected>100%</option><option value="1.5">150%</option><option value="2">200%</option>
+              </select>
+</div>
+            </div>
+            <div class="scene-mobile-toolbar">
+              <span id="scene-gesture-status" class="scene-gesture-status" aria-live="off">برای حرکت، لایه را بکشید. گوشه‌ها و اضلاع برای تغییر اندازه‌اند.</span>
+              <button type="button" id="scene-toggle-safe" class="mini-action scene-safe-toggle" aria-pressed="false">حاشیه امن</button>
+              <button type="button" id="scene-center-selected" class="mini-action" title="بازگرداندن لایه خارج از کادر"><i class="bi bi-bounding-box-circles"></i> مرکزچین لایه</button>
+              <div class="scene-transform-commands" role="group" aria-label="تبدیل لایه">
+                <button type="button" id="scene-fit-selected" class="mini-action">جاگذاری در قاب</button>
+                <button type="button" id="scene-stretch-selected" class="mini-action">کشیدن در قاب</button>
+                <button type="button" id="scene-reset-selected" class="mini-action">بازنشانی قاب</button>
+              </div>
+              <div class="scene-size-presets" role="group" aria-label="اندازه سریع لایه">
+                <button type="button" id="scene-preset-25" class="mini-action">۲۵٪</button>
+                <button type="button" id="scene-preset-50" class="mini-action">۵۰٪</button>
+                <button type="button" id="scene-preset-75" class="mini-action">۷۵٪</button>
+              </div>
+            </div>
+            <div class="scene-actual-preview">
+              <div class="scene-actual-heading">
+                <strong><i class="bi bi-broadcast"></i> پیش‌نمایش واقعی FFmpeg</strong>
+                <button type="button" id="scene-render-actual" class="secondary"><i class="bi bi-camera"></i> رندر فریم واقعی</button>
+              </div>
+              <p id="scene-render-status" class="scene-actual-status" aria-live="polite">قبل از انتشار، نمای خروجی واقعی را بررسی کنید. این کار پخش فعلی را متوقف نمی‌کند.</p>
+              <img id="scene-render-image" class="scene-render-image" alt="خروجی رندرشده FFmpeg از چیدمان فعلی" hidden>
+              <p class="scene-actual-status">تصویر، اولین فریم خروجی است؛ افکت‌ها و لایه‌های با شروع دیرتر ممکن است در آن دیده نشوند.</p>
+            </div>
+            <details class="studio-help"><summary>راهنمای ویرایش و میان‌برها</summary><p class="scene-tip">این پیش‌نمایش برای تنظیم محل و اندازه از تصاویر ثابت استفاده می‌کند. خروجی متحرک نهایی بعد از ذخیره در داشبورد نمایش داده می‌شود. گوشه‌های نارنجی برای تغییر اندازهٔ آزاد هستند؛ دستگیره‌های اضلاع در فضای کافی ظاهر می‌شوند. برای لایه‌های کوچک بزرگ‌نمایی کنید. Escape حرکت جاری را برمی‌گرداند.</p></details>
+            <div class="studio-settings" id="studio-settings">
+              <div class="studio-dock-heading"><div><p class="eyebrow">04 · SCENE CONFIGURATION</p><h3>تنظیمات صحنه</h3></div><span class="caption-mini">تنظیمات تکمیلی</span></div>
           <details id="scene-output-settings" class="scene-library">
             <summary><i class="bi bi-speedometer2"></i> کیفیت و مصرف منابع خروجی</summary>
             <div class="scene-library-body">
@@ -329,65 +384,27 @@
               <p class="caption-mini" role="status" id="scene-library-status">برنامه در حال پخش با این ابزار تغییر نمی‌کند.</p>
             </div>
           </details>
-          <p class="scene-notice" id="scene-note">محل و اندازه رسانه‌ها را مستقیماً روی پیش‌نمایش تنظیم کن.</p>
-          <p id="scene-output-bindings" class="scene-output-bindings" aria-live="polite">وضعیت کانال و مقصد پخش پس از بارگذاری نمایش داده می‌شود.</p>
-          <button id="scene-go-telegram" type="button" class="mini-action scene-go-telegram" hidden>ویرایش کانالی که به تلگرام متصل است <i class="bi bi-arrow-left"></i></button>
-        </div>
-        <div class="scene-grid" style="margin-top:18px">
-          <div class="panel">
-            <div class="panel-heading"><h3 id="scene-ratio-heading">پیش‌نمایش چیدمان ۱۶:۹</h3><span class="caption-mini">OBS-style · Touch / Mouse / Pen</span></div>
-            <div class="scene-workspace" aria-label="فضای ویرایش صحنه">
-            <div class="scene-canvas" id="scene-canvas">
-              <div class="scene-test-bars" id="scene-colorbars"></div>
-              <img id="scene-base-image" alt="پیش‌نمایش پس‌زمینه" hidden>
-              <div class="scene-items" id="scene-items" tabindex="0" aria-label="لایه‌های قابل جابه‌جایی"></div>
-              <div id="scene-snap-guides" class="scene-snap-guides" aria-hidden="true"></div>
-              <div class="scene-safe-area" id="scene-safe-area" hidden aria-hidden="true"></div>
-              <div class="scene-draft-indicator" id="scene-draft-indicator" hidden aria-live="polite">● پیش‌نمایش منتشرنشده — برای مشاهده در پخش زنده ذخیره کنید</div>
             </div>
-            </div>
-            <div class="scene-edit-toolbar" role="toolbar" aria-label="ابزارهای تبدیل صحنه">
-              <button id="scene-undo" class="mini-action" type="button" title="Ctrl/⌘ Z" disabled>↶ بازگردانی</button>
-              <button id="scene-redo" class="mini-action" type="button" title="Ctrl/⌘ Shift Z" disabled>↷ انجام دوباره</button>
-              <button id="scene-aspect" class="mini-action" type="button" aria-pressed="false" title="Shift هنگام کشیدن نیز نسبت را حفظ می‌کند">حفظ نسبت</button>
-              <button id="scene-snapping" class="mini-action" type="button" aria-pressed="false" title="Ctrl/⌘ هنگام کشیدن چسبندگی را موقتاً غیرفعال می‌کند">چسبندگی</button>
-              <button id="scene-pan" class="mini-action" type="button" aria-pressed="false" title="حرکت در فضای ویرایش بدون تغییر لایه">دست / حرکت نما</button>
-              <label for="scene-zoom">بزرگ‌نمایی</label>
-              <select id="scene-zoom" class="field" aria-label="بزرگ‌نمایی فضای ویرایش">
-                <option value="0.5">50%</option><option value="0.75">75%</option><option value="1" selected>100%</option><option value="1.5">150%</option><option value="2">200%</option>
-              </select>
-            </div>
-            <div class="scene-mobile-toolbar">
-              <span id="scene-gesture-status" class="scene-gesture-status" aria-live="off">لایه را آزادانه بکش؛ گوشه‌ها و اضلاع برای تغییر اندازه‌اند. خروج از قاب مجاز است.</span>
-              <button type="button" id="scene-toggle-safe" class="mini-action scene-safe-toggle" aria-pressed="false">Safe Area</button>
-              <button type="button" id="scene-center-selected" class="mini-action" title="بازگرداندن لایه خارج از کادر"><i class="bi bi-bounding-box-circles"></i> مرکزچین لایه</button>
-              <div class="scene-transform-commands" role="group" aria-label="تبدیل لایه">
-                <button type="button" id="scene-fit-selected" class="mini-action">جاگذاری در قاب</button>
-                <button type="button" id="scene-stretch-selected" class="mini-action">کشیدن در قاب</button>
-                <button type="button" id="scene-reset-selected" class="mini-action">بازنشانی قاب</button>
-              </div>
-              <div class="scene-size-presets" role="group" aria-label="اندازه سریع لایه">
-                <button type="button" id="scene-preset-25" class="mini-action">۲۵٪</button>
-                <button type="button" id="scene-preset-50" class="mini-action">۵۰٪</button>
-                <button type="button" id="scene-preset-75" class="mini-action">۷۵٪</button>
-              </div>
-            </div>
-            <div class="scene-actual-preview">
-              <div class="scene-actual-heading">
-                <strong><i class="bi bi-broadcast"></i> پیش‌نمایش واقعی FFmpeg</strong>
-                <button type="button" id="scene-render-actual" class="secondary"><i class="bi bi-camera"></i> رندر خروجی قبل از ذخیره</button>
-              </div>
-              <p id="scene-render-status" class="scene-actual-status" aria-live="polite">قبل از انتشار، نمای خروجی واقعی را بررسی کنید. این کار پخش فعلی را متوقف نمی‌کند.</p>
-              <img id="scene-render-image" class="scene-render-image" alt="خروجی رندرشده FFmpeg از چیدمان فعلی" hidden>
-              <p class="scene-actual-status">تصویر، اولین فریم خروجی با ابعاد انتخاب‌شده است؛ افکت‌ها و لایه‌های دارای زمان شروع دیرتر ممکن است در آن دیده نشوند. خروجی تلگرام ممکن است با تأخیر نمایش داده شود.</p>
-            </div>
-            <p class="scene-tip">این پیش‌نمایش برای تنظیم محل و اندازه از تصاویر ثابت استفاده می‌کند. خروجی متحرک نهایی بعد از ذخیره در داشبورد نمایش داده می‌شود. گوشه‌های نارنجی برای تغییر اندازهٔ آزاد هستند؛ دستگیره‌های اضلاع در فضای کافی ظاهر می‌شوند. برای لایه‌های کوچک بزرگ‌نمایی کنید. Escape حرکت جاری را برمی‌گرداند.</p>
+
           </div>
-          <div class="panel">
-            <div class="scene-layout-bar"><h3>لایه‌های صحنه</h3><span class="caption-mini" id="scene-counter">۰ رسانه · ۰ رنگ · ۰ متن</span></div>
+
+          <div class="studio-docks">
+          <div class="panel studio-source-dock" id="studio-sources">
+            <div class="studio-dock-heading"><div><p class="eyebrow">02 · SOURCES</p><h3>منابع صحنه</h3></div><span class="caption-mini" id="scene-counter">۰ رسانه · ۰ رنگ · ۰ متن</span></div>
+            <div class="studio-base-source"><div><label class="field-label" for="scene-base">ویدئوی پس‌زمینه (صدای اصلی)</label><select id="scene-base" class="field"></select></div></div>
+            <div class="studio-add-source"><div><label class="field-label" for="scene-media">عکس یا ویدئوی جدید</label><select id="scene-media" class="field"></select></div>          <div class="scene-controls studio-add-actions">
+            <button id="scene-add" class="secondary" type="button"><i class="bi bi-plus-circle"></i> افزودن رسانه</button>
+            <button id="scene-add-solid" class="secondary" type="button"><i class="bi bi-square-fill"></i> افزودن رنگ</button>
+            <button id="scene-add-text" class="secondary" type="button"><i class="bi bi-fonts"></i> افزودن متن</button>
+            <button id="scene-open-media" class="outline"  type="button"><i class="bi bi-cloud-upload"></i> آپلود رسانه</button>
+
+          </div>
+</div>
+            <div class="studio-section-label">لایه‌های چیدمان</div>
+            <div class="scene-layer-list" id="scene-layer-list"></div>
             <div class="scene-group-tools" role="group" aria-label="حرکت گروهی لایه‌ها">
               <div class="scene-layout-bar"><span id="scene-group-status" aria-live="polite">انتخاب گروهی موقت</span><button type="button" id="scene-group-clear" class="mini-action" disabled>پاک کردن انتخاب</button></div>
-              <p class="scene-tip">با ＋ چند لایه را انتخاب کنید. لایه‌های انتخابی را با هم بکشید یا با جهت‌ها حرکت دهید. تنظیمات دیگر فقط برای لایهٔ اصلی هستند.</p>
+              <p class="scene-tip">با ＋ چند لایه را انتخاب کنید؛ سپس با هم حرکت دهید.</p>
               <div class="scene-group-directions" dir="ltr">
                 <button type="button" id="scene-group-left" class="mini-action" aria-label="حرکت گروه به چپ" disabled>←</button>
                 <button type="button" id="scene-group-up" class="mini-action" aria-label="حرکت گروه به بالا" disabled>↑</button>
@@ -395,14 +412,20 @@
                 <button type="button" id="scene-group-right" class="mini-action" aria-label="حرکت گروه به راست" disabled>→</button>
               </div>
             </div>
-            <div class="scene-layer-list" id="scene-layer-list"></div>
-            <div class="scene-props" id="scene-properties" hidden>
-              <div class="scene-layout-bar"><h4 id="scene-current-label">تنظیمات لایه</h4><button id="scene-duplicate-selected" class="mini-action" type="button" title="Ctrl/⌘ D">تکثیر لایه</button></div>
+          </div>
+            <div class="panel studio-inspector-dock" id="studio-inspector">
+              <div class="studio-dock-heading"><div><p class="eyebrow">03 · INSPECTOR</p><h3>تنظیمات لایه</h3></div><span class="caption-mini">لایهٔ انتخاب‌شده</span></div>
+            <div class="scene-props studio-props" id="scene-properties" hidden>
+              <div class="scene-layout-bar studio-inspector-selection"><h4 id="scene-current-label">تنظیمات لایه</h4><button id="scene-duplicate-selected" class="mini-action" type="button" title="Ctrl/⌘ D">تکثیر لایه</button></div>
+              <div class="studio-section-label">موقعیت و اندازه</div>
               <div class="scene-property-grid">
                 <div><label class="field-label" for="scene-x">موقعیت افقی X (%)</label><input id="scene-x" class="field" type="number" min="-200" max="200" step="0.1"></div>
                 <div><label class="field-label" for="scene-y">موقعیت عمودی Y (%)</label><input id="scene-y" class="field" type="number" min="-200" max="200" step="0.1"></div>
                 <div><label class="field-label" for="scene-w">عرض (%)</label><input id="scene-w" class="field" type="number" min="0.1" max="200" step="0.1"></div>
                 <div><label class="field-label" for="scene-h">ارتفاع (%)</label><input id="scene-h" class="field" type="number" min="0.1" max="200" step="0.1"></div>
+              </div>
+              <div class="studio-section-label">ظاهر و صدا</div>
+              <div class="scene-property-grid">
                 <div><label class="field-label" for="scene-opacity">شفافیت (%)</label><input id="scene-opacity" class="field" type="number" min="10" max="100" step="1"></div>
                 <div id="scene-solid-controls" hidden><label class="field-label" for="scene-solid-color">رنگ منبع</label><input id="scene-solid-color" class="field" type="color" value="#1c3559"></div>
                 <div id="scene-audio-layer-controls" hidden>
@@ -410,6 +433,22 @@
                   <label class="field-label" for="scene-audio-layer-gain">بهره صدا (dB)</label><input id="scene-audio-layer-gain" class="field" type="number" min="-60" max="12" step="1" value="0">
                 </div>
                 <div id="scene-fit-container"><label class="field-label" for="scene-fit">نحوه نمایش تصویر</label><select id="scene-fit" class="field"><option value="contain">نمایش کامل (Contain)</option><option value="cover">پرکردن کادر (Cover)</option><option value="stretch">کشیدن دقیق در کادر (Stretch)</option></select></div>
+              </div>
+              <div id="scene-text-properties" hidden>
+                <div class="studio-section-label">محتوای متن</div><div class="scene-text-fields">
+                  <label class="field-label" for="scene-text-input">متن فارسی یا انگلیسی</label>
+                  <textarea id="scene-text-input" class="field" rows="3" maxlength="240" dir="auto" placeholder="متن مورد نظر را بنویسید"></textarea>
+                </div>
+                <div class="scene-property-grid">
+                  <div><label class="field-label" for="scene-font-size">اندازه قلم (px)</label><input id="scene-font-size" class="field" type="number" min="12" max="110" step="1" value="46"></div>
+                  <div><label class="field-label" for="scene-text-color">رنگ متن</label><input id="scene-text-color" class="field" type="color" value="#ffffff"></div>
+                  <div><label class="field-label" for="scene-text-background">پس‌زمینه متن</label><select id="scene-text-background" class="field"><option value="transparent">شفاف</option><option value="#101925">سرمه‌ای</option><option value="#000000">مشکی</option><option value="#ffffff">سفید</option></select></div>
+                  <div><label class="field-label" for="scene-text-align">تراز متن</label><select id="scene-text-align" class="field"><option value="right">راست</option><option value="center">وسط</option><option value="left">چپ</option></select></div>
+                  <div><label class="field-label" for="scene-text-outline">ضخامت دورخط</label><input id="scene-text-outline" class="field" type="number" min="0" max="5" step="1" value="2"></div>
+                </div>
+              </div>
+              <div class="studio-section-label">افکت و زمان‌بندی</div>
+              <div class="scene-property-grid">
                 <div><label class="field-label" for="scene-effect">افکت ورود / نمایش</label><select id="scene-effect" class="field">
                   <option value="none">بدون افکت</option><option value="fade">Fade</option>
                   <option value="slide-left">ورود از چپ</option><option value="slide-right">ورود از راست</option>
@@ -453,27 +492,14 @@
                 <button type="button" class="mini-action" id="scene-key-reset">بازنشانی حذف رنگ</button>
                 <p class="muted">پیش‌نمایش تصویر ثابت تقریبی است. برای نتیجهٔ واقعی روی «رندر خروجی» بزنید. حداکثر مساحت هر کادر معادل Full HD و مجموع لایه‌های فعال معادل دو کادر Full HD است.</p>
               </details>
-              <div id="scene-text-properties" hidden>
-                <div class="scene-text-fields">
-                  <label class="field-label" for="scene-text-input">متن فارسی یا انگلیسی</label>
-                  <textarea id="scene-text-input" class="field" rows="3" maxlength="240" dir="auto" placeholder="متن مورد نظر را بنویسید"></textarea>
-                </div>
-                <div class="scene-property-grid">
-                  <div><label class="field-label" for="scene-font-size">اندازه قلم (px)</label><input id="scene-font-size" class="field" type="number" min="12" max="110" step="1" value="46"></div>
-                  <div><label class="field-label" for="scene-text-color">رنگ متن</label><input id="scene-text-color" class="field" type="color" value="#ffffff"></div>
-                  <div><label class="field-label" for="scene-text-background">پس‌زمینه متن</label><select id="scene-text-background" class="field"><option value="transparent">شفاف</option><option value="#101925">سرمه‌ای</option><option value="#000000">مشکی</option><option value="#ffffff">سفید</option></select></div>
-                  <div><label class="field-label" for="scene-text-align">تراز متن</label><select id="scene-text-align" class="field"><option value="right">راست</option><option value="center">وسط</option><option value="left">چپ</option></select></div>
-                  <div><label class="field-label" for="scene-text-outline">ضخامت دورخط</label><input id="scene-text-outline" class="field" type="number" min="0" max="5" step="1" value="2"></div>
-                </div>
-              </div>
               <button id="scene-effect-preview" type="button" class="outline"><i class="bi bi-play-circle"></i> نمایش آزمایشی افکت</button>
             </div>
             <p id="scene-properties-empty" class="empty-state">برای ویرایش ابعاد و موقعیت، یک لایه را انتخاب کنید.</p>
-            <p class="scene-tip">لایهٔ بالاتر در فهرست، جلوتر نمایش داده می‌شود. قفل، نمایش و ترتیب برای متن و رسانه مشترک‌اند. در هر کانال حداکثر سه ویدئوی هم‌زمان، پنج تصویر یا رنگ و پنج متن مجاز است. افکت Fade در پخش‌های تکرارشونده فقط در اولین نمایش متحرک می‌شود. پخش اصلی از VPS انجام می‌شود.</p>
+            <details class="studio-help"><summary>محدودیت‌های صحنه</summary><p class="scene-tip">لایهٔ بالاتر در فهرست، جلوتر نمایش داده می‌شود. در هر کانال حداکثر سه ویدئوی هم‌زمان، پنج تصویر یا رنگ و پنج متن مجاز است. افکت Fade در پخش‌های تکرارشونده فقط در اولین نمایش متحرک می‌شود.</p></details>
+            </div>
           </div>
         </div>
       </section>
-
       <section data-view="media" hidden><div class="section-title"><div><p class="eyebrow">MEDIA MANAGER</p><h2>کتابخانه رسانه</h2></div></div><div class="panel upload-panel"><div class="upload-icon"><i class="bi bi-cloud-arrow-up"></i></div><h3>آپلود ویدئو روی سرور</h3><p>MP4 / MKV / MOV با کدک H.264 و تصویر PNG/JPG/WebP؛ رسانه روی VPS ذخیره خواهد شد.</p><form id="upload-form"><input type="file" id="media-file" accept=".mp4,.mkv,.mov,.png,.jpg,.jpeg,.webp" required><button type="submit" class="primary" id="upload-btn"><i class="bi bi-upload"></i> بارگذاری فایل</button></form><div class="upload-progress" id="upload-progress-wrap" hidden><div class="upload-progress-label"><span id="upload-phase">در حال ارسال فایل</span><strong id="upload-percent">۰٪</strong></div><progress id="upload-progress" value="0" max="100"></progress><button id="upload-cancel" type="button" class="mini-action danger">لغو آپلود</button></div><p class="hint" id="upload-result" aria-live="polite"></p></div><div class="panel"><div class="panel-heading"><h3>فایل‌های موجود</h3><span id="media-count"></span></div><div class="table-wrap"><table><thead><tr><th>نام فایل</th><th>زمان</th><th>حجم</th><th>عملیات</th></tr></thead><tbody id="media-library"></tbody></table></div></div></section>
 
       <section data-view="system" hidden><div class="section-title"><div><p class="eyebrow">SERVER OPERATIONS</p><h2>وضعیت سیستم</h2></div></div><div class="system-grid"><div class="panel"><h3>اطلاعات اجرا</h3><div class="info-row"><span>Media Engine</span><b>FFmpeg + MediaMTX</b></div><div class="info-row"><span>Streaming Delivery</span><b>HLS via Caddy</b></div><div class="info-row"><span>کنترل مدیریت</span><b>Session + CSRF</b></div><div class="info-row"><span>منابع و وضعیت کانال‌ها</span><b>SQLite / VPS</b></div></div><div class="panel"><h3>ملاحظات انتشار</h3><p class="system-text">پخش به‌صورت پیش‌فرض عمومی است؛ برای محتوای خصوصی، دسترسی دعوت‌شده را در کنترل کانال فعال کنید. برای HTTPS، دامنه را در فایل env تنظیم کنید.</p><p class="system-text">این داشبورد برای کنترل واقعی کانال‌هاست؛ زمان‌بندی یک‌باره، ضبط خصوصی، بافر بازپخش و مدیریت خروجی‌های چندمقصدی در این نسخه آزمایشی فعال است.</p></div></div><section class="panel encoder-detail-panel">
