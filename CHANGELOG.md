@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — media playlist
+- Ordered, editable and persistent local video queues (32 items maximum).
+- Compatible files loop with a single publisher and H.264 stream copy.
+- Strict media compatibility validation, queue reference protection and explicit source apply.
+- Real FFmpeg order/loop tests and mobile browser queue workflow.
+
+
 All significant StreamCore changes are documented here.
 
 This project is still in alpha; stable release guarantees and migration automation are not yet available.

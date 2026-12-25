@@ -111,3 +111,34 @@ test("audio mixer controls persist with the selected scene",async()=>{
  assert.deepEqual(errors,[]);
  await context.close();
 });
+
+test("playlist reorder, save, refresh persistence and explicit clear on mobile",async()=>{
+ const context=await browser.newContext({viewport:{width:390,height:900},isMobile:true,hasTouch:true});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ const a="a".repeat(32)+".mp4",b="b".repeat(32)+".mp4";
+ await page.locator("#source-select").selectOption("playlist");
+ await page.locator("#playlist-media").selectOption(a);await page.locator("#playlist-add").click();
+ await page.locator("#playlist-media").selectOption(b);await page.locator("#playlist-add").click();
+ await page.locator('#playlist-items [data-queue="up"][data-index="1"]').click();
+ assert.deepEqual(await page.locator("#playlist-items li > span").allTextContents(),["B","A"]);
+ const refreshed=page.waitForResponse(r=>r.url().endsWith("/api/overview"));
+ await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));await refreshed;
+ assert.deepEqual(await page.locator("#playlist-items li > span").allTextContents(),["B","A"]);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+ const saved=page.waitForResponse(r=>r.url().endsWith("/configure")&&r.request().method()==="POST");
+ await page.locator("#save-source").click();assert.equal((await saved).status(),200);
+ await page.reload();await page.locator("#server-status[data-state=online]").waitFor();
+ assert.equal(await page.locator("#source-select").inputValue(),"playlist");
+ assert.deepEqual(await page.locator("#playlist-items li > span").allTextContents(),["B","A"]);
+ await page.locator("#playlist-clear").click();
+ assert.equal(await page.locator("#source-select").inputValue(),"test");
+ const cleared=page.waitForResponse(r=>r.url().endsWith("/configure")&&r.request().method()==="POST");
+ await page.locator("#save-source").click();assert.equal((await cleared).status(),200);
+ const result=await page.evaluate(async()=>await (await fetch("/api/overview")).json());
+ assert.deepEqual(result.channels.find(c=>c.id==="main").playlist,[]);
+ assert.deepEqual(errors,[]);await context.close();
+});

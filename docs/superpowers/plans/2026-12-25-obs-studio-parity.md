@@ -5,9 +5,9 @@
 ## Compatibility matrix and sequencing
 | Area | Current StreamCore | Target |
 | --- | --- | --- |
-| Scene collections, switching | single persisted scene per channel; local draft | named editable scene library and explicit preview-to-program action implemented locally; later continuous seamless switching |
-| Sources | local H264 files, image, text, test source | playlists, solid color, authenticated network ingest, optional browser-based sources (resource budgets) |
-| Audio | main video audio or silence | gain/mute, base and opt-in video routing and limiter implemented locally; live meters and additional input types remain |
+| Scene collections, switching | named editable scene library, explicit preview-to-program action | continuous seamless switching |
+| Sources | local H264 files, image, text, test source; bounded looping playlists implemented | scheduling, solid color, authenticated network ingest, optional browser-based sources (resource budgets) |
+| Audio | gain/mute, base and opt-in video routing and limiter | live meters and additional input types |
 | Transform/layout | normalized 8 handles, alignment, snap, lock, visibility, undo | rotation, crop, groups, multi-select, source duplication |
 | Filters/transitions | limited motion effects | color/opacity/keying; validated cut/fade; no false claim of zero interruption |
 | Output | RTMP/RTMPS fanout, HLS viewer | recording/replay buffer, stream presets, health, SRT if justified; no redundant transcodes |
@@ -21,7 +21,7 @@ No paid services or new persistent encoder for the scene library. No release or 
 - [x] Add persistent, bounded per-channel scene snapshots, indexed media refs; no encoder restart on save/load/delete, full validation and CSRF.
 - [x] Add list/create/update/load/delete API and responsive editor controls; loading is undoable, draft-only until existing explicit apply.
 - [x] Test persistence, isolation, duplicate name, invalid references, deletion protection, no publisher changes, browser journey.
-- [ ] Record CI and limitations; integrate only after tests pass.
+- [x] Record CI and limitations; integrated after successful CI.
  
 ## Subsequent phases
 Implement audio mixer and safe encoder/output profiles, playlist scheduling, recording, authenticated ingest and privacy controls; then transitions, additional source/filter/transform parity and operational analytics. Benchmark each under identical controlled workloads; do not claim hardware parity without testing.

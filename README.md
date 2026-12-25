@@ -89,6 +89,12 @@ Android verification remains pending. This update changes the backend as well
 as static assets: deploy the complete image during a maintenance window.
 Do not use the earlier frontend-only hot-copy procedure for this version.
 
+### Low-overhead media playlists
+Queue and reorder up to 32 compatible H.264 videos per channel, save the queue,
+and loop playback with the existing publisher using video stream copy. Audio
+uses AAC output; incompatible media are rejected before changing the source.
+See [media playlist usage and limits](docs/MEDIA_PLAYLIST.md).
+
 ### Historical scene-editor fixes
 
 ## 📱 Four-corner mobile touch hotfix — v0.7.3-alpha

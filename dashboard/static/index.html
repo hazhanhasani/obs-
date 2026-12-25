@@ -7,10 +7,10 @@
   <meta name="description" content="StreamCore server-side live streaming control center">
   <title>StreamCore | کنترل پخش زنده</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="/assets/styles.css?v=0.9.2">
+  <link rel="stylesheet" href="/assets/styles.css?v=0.9.3">
   <link rel="stylesheet" href="/assets/scene-editor.css?v=0.9.4">
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.6.15/dist/hls.min.js" defer></script>
-  <script src="/assets/app.js?v=0.9.2" defer></script>
+  <script src="/assets/app.js?v=0.9.3" defer></script>
   <script src="/assets/scene-transform.js?v=0.9.1" defer></script>
   <script src="/assets/scene-editor.js?v=0.9.4" defer></script>
 </head>
@@ -94,9 +94,18 @@
             <div class="separator"></div>
             <div class="control-header"><span>منبع پخش</span><i class="bi bi-three-dots"></i></div>
             <label class="field-label" for="source-select">نوع منبع</label>
-            <select id="source-select" class="field"><option value="test">تصویر تست خودکار</option><option value="file">فایل ویدئویی (Loop)</option><option value="scene">استودیو صحنه (متن / افکت)</option></select>
+            <select id="source-select" class="field"><option value="test">تصویر تست خودکار</option><option value="file">فایل ویدئویی (Loop)</option><option value="playlist">صف پخش پیوسته (Loop)</option><option value="scene">استودیو صحنه (متن / افکت)</option></select>
             <label class="field-label" for="media-select">فایل ویدئویی</label>
             <select id="media-select" class="field"><option value="">فایلی انتخاب نشده</option></select>
+            <div id="playlist-editor" hidden>
+              <p class="caption-mini">ویدئوهای H.264 با تنظیمات و صدای AAC همسان، به‌ترتیب و با تکرار خودکار؛ بدون رمزگذاری دوباره ویدئو. حداکثر ۳۲ مورد.</p>
+              <label class="field-label" for="playlist-media">افزودن ویدئو</label>
+              <select id="playlist-media" class="field"></select>
+              <button id="playlist-add" class="mini-action" type="button">+ افزودن به صف</button>
+              <ol id="playlist-items" class="playlist-items" aria-label="ترتیب پخش"></ol>
+              <p class="caption-mini" id="playlist-summary" role="status"></p>
+              <button id="playlist-clear" class="mini-action danger" type="button">پاک‌کردن صف و انتخاب تصویر تست</button>
+            </div>
             <button id="save-source" class="outline"><i class="bi bi-check2-circle"></i> ذخیره منبع پخش</button>
             <div class="separator"></div>
             <div class="control-header"><span>خروجی پخش</span><span class="caption-mini">HLS</span></div>
