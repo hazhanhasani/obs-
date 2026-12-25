@@ -89,6 +89,10 @@ Android verification remains pending. This update changes the backend as well
 as static assets: deploy the complete image during a maintenance window.
 Do not use the earlier frontend-only hot-copy procedure for this version.
 
+### Media source color filters
+
+Adjust brightness, contrast, saturation and horizontal/vertical flip in the existing scene editor. Neutral values add no processing; actual frame preview uses the same filter graph as the program. See [media filter controls and limits](docs/SCENE_MEDIA_FILTERS.md).
+
 ### Low-overhead media playlists
 Queue and reorder up to 32 compatible H.264 videos per channel, save the queue,
 and loop playback with the existing publisher using video stream copy. Audio

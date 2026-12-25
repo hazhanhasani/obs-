@@ -102,12 +102,24 @@ test("audio mixer controls persist with the selected scene",async()=>{
  await page.locator("#scene-audio-layer-enabled").check();
  await page.locator("#scene-audio-layer-gain").fill("-4");
  await page.locator("#scene-audio-layer-gain").press("Tab");
+ // Media filters use the same draft history and persist with audio.
+ await page.locator("#scene-media-filters summary").click();
+ await page.locator("#scene-filter-saturation").fill("0");
+ await page.locator("#scene-filter-saturation").press("Tab");
+ await page.locator("#scene-filter-flip_h").check();
+ assert.equal(await page.locator(".scene-item.selected img").evaluate(e=>e.style.transform),"scale(-1, 1)");
+ await page.locator("#scene-filter-reset").click();
+ assert.equal(await page.locator("#scene-filter-saturation").inputValue(),"100");
+ await page.locator("#scene-undo").click();
+ assert.equal(await page.locator("#scene-filter-saturation").inputValue(),"0");
+ assert.equal(await page.locator("#scene-filter-flip_h").isChecked(),true);
  const saved=page.waitForResponse(r=>r.url().endsWith("/api/channels/main/scene")&&r.request().method()==="PUT");
  await page.locator("#scene-save").click();
  const response=await saved;assert.equal(response.status(),200);
  const scene=(await response.json()).scene;
  assert.equal(scene.audio_base_enabled,false);assert.equal(scene.audio_base_gain_db,-10);
  assert.equal(scene.layers[0].audio_enabled,true);assert.equal(scene.layers[0].audio_gain_db,-4);
+ assert.equal(scene.layers[0].saturation,0);assert.equal(scene.layers[0].flip_h,true);
  assert.deepEqual(errors,[]);
  await context.close();
 });

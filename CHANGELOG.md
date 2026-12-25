@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — media source filters
+- Per-layer brightness, contrast, saturation and horizontal/vertical flip with reset, undo and named scene persistence.
+- Bounded RGB corrections at scaled layer size, preserve alpha and skip neutral filters; still one encoder.
+- Actual RGBA pixel and shared live/snapshot graph verification.
+
 ## Unreleased — private HLS viewing
 - Per-channel opt-in private viewing, expiring and revocable invitation tokens, scoped signed viewer cookies.
 - Authorization of every HLS manifest and segment in the base Caddy route; default public mode, fail-closed.
