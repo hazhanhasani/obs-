@@ -62,6 +62,7 @@ jobs:
           echo "cd82c51ba450f2a495a54e3a2780c63cfe06fc2686ef453171b71759f1c30bbc  $tmp/mediamtx.tar.gz" | sha256sum -c
           tar -xzf "$tmp/mediamtx.tar.gz" -C "$tmp" mediamtx
           python tests/ingest_rtmp_smoke.py "$tmp/mediamtx"
+          python tests/scene_switch_api_smoke.py "$tmp/mediamtx"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

@@ -800,7 +800,7 @@
       else button.disabled=false;
       recordGeometry();
       try{overview=await api("/overview");showOutputBindings();}catch(_){/* periodic poll will refresh */}
-      toast("چیدمان ذخیره شد. اگر کانال روشن باشد پخش برای اعمال صحنه دوباره راه‌اندازی می‌شود.");
+      toast(response.program_update==="switched"?"صحنهٔ جدید بدون بازآغاز اتصال برنامه اعمال شد.":response.program_update==="unchanged"?"چیدمان بدون تغییر است؛ پخش دست‌نخورده ماند.":"چیدمان برنامه ذخیره شد.");
     }catch(e){toast(e.message);button.disabled=false;}
     finally{saving=false;button.textContent="ذخیره و اعمال صحنه";}
   }
