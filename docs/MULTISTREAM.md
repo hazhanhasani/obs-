@@ -43,6 +43,7 @@ Obtain the current server URL and key in your account/streaming dashboard and ad
 - Requires outbound network access to destinations; plan outbound bandwidth as **(destination count × configured source bitrate)** plus HLS viewers.
 - Each relay uses stream copy. Codec, audio, frame-rate, aspect ratio and bitrate must already meet the destination's requirements. There is **no per-platform automatic re-encode, rescale or vertical cropping**.
 - Encrypted-at-rest does not mean runtime invisibility: FFmpeg receives the destination URL in its child process argument list, readable by privileged processes on the VPS. Never give untrusted users shell/process-list access to the VPS. Rotate exposed keys promptly.
+- RTMPS requires a trusted certificate matching the destination hostname on the packaged Debian/GnuTLS FFmpeg build. Certificate failure is not bypassed. Use a valid publicly trusted certificate for custom endpoints; prefer RTMPS when the platform supports it. Plain RTMP is unchanged and is not encrypted.
 - Destination server must use RTMP or RTMPS; local/private literals are blocked. DNS rebinding and non-IP hostname indirections are a residual SSRF risk; enforce VPS outbound firewall policies.
 - Rotating `SESSION_SECRET` invalidates existing encrypted destination keys; re-enter stream keys after a rotation. Back up the secret securely, outside Git.
 - Per-output status is process-based, not end-to-end platform health. Restarting a relay may not resume expired Instagram / time-limited sessions.
@@ -56,3 +57,14 @@ Obtain the current server URL and key in your account/streaming dashboard and ad
 - [RTMP publisher](https://github.com/obsproject/obs-studio/blob/master/plugins/obs-outputs/rtmp-stream.c)
 - [Common RTMP service settings](https://github.com/obsproject/obs-studio/blob/master/plugins/rtmp-services/rtmp-common.c)
 - [Service catalog](https://github.com/obsproject/obs-studio/blob/master/plugins/rtmp-services/data/services.json)
+
+### RTMPS verification regression
+
+In the packaged Debian FFmpeg 7.1.6 GnuTLS build, the old default disabled peer
+verification. An isolated TLS listener received 1,537 initial RTMP bytes even
+with an untrusted certificate. With the explicit output options, both an
+untrusted chain and a trusted certificate for the wrong hostname produced zero
+RTMP bytes. A trusted matching certificate allowed the handshake. A separate
+local TLS-forwarded RTMP stream-copy test completed sender and receiver with
+exit code 0 and all 50 H.264 frames decoded. These are isolated tests, not
+proof of playback by any external platform. Only synthetic fixture keys were used.

@@ -6,7 +6,7 @@
 **کنترل حرفه‌ای پخش، تدوین صحنه و مدیریت رسانه از روی سرور شخصی شما**
 
 [![اعتبارسنجی خودکار](https://github.com/hazhanhasani/obs-/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/hazhanhasani/obs-/actions/workflows/validate.yml)
-![نسخهٔ آزمایشی](https://img.shields.io/badge/version-0.10.7--alpha-ff7130?style=flat-square)
+![نسخهٔ آزمایشی](https://img.shields.io/badge/version-0.10.8--alpha-ff7130?style=flat-square)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04%2B-E95420?style=flat-square&logo=ubuntu&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
 
