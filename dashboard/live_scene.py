@@ -149,6 +149,7 @@ class Renderer:
             raise
         self.buffer=TagBuffer();self.config={};self.key=None;self.ready_at=None;self.prefetch=[]
         self.cleanup=cleanup;self.closed=False;self.nal_length=None
+        self.stop_lock=threading.Lock()
         self.reader=threading.Thread(target=self._read,daemon=True,name="scene-renderer")
         self.reader.start()
     def _read(self):
@@ -190,13 +191,18 @@ class Renderer:
     def compatible(self,other):
         return {k:t.body for k,t in self.config.items()}=={k:t.body for k,t in other.config.items()}
     def stop(self):
-        if self.closed:return
-        self.closed=True;self.buffer.close()
-        _kill(self.process);self.reader.join(timeout=2)
-        if self.process.stdout is not None:self.process.stdout.close()
-        if self.cleanup is not None:
-            try:self.cleanup()
-            except OSError:pass
+        # Retirement and expiry cancellation can run concurrently with the
+        # controller's explicit close. A second caller must wait for full
+        # process reaping, not merely observe that teardown has started.
+        with self.stop_lock:
+            if self.closed:return
+            self.buffer.close()
+            _kill(self.process);self.reader.join(timeout=2)
+            if self.process.stdout is not None:self.process.stdout.close()
+            if self.cleanup is not None:
+                try:self.cleanup()
+                except OSError:pass
+            self.closed=True
 
 class Stage:
     def __init__(self,renderer):
@@ -213,7 +219,7 @@ class LiveSceneProgram:
     def __init__(self,renderer_argv,egress_argv,*,stderr=None,cleanup=None,frame_interval_ms=40):
         if not isinstance(frame_interval_ms,int) or not 15<=frame_interval_ms<=100:raise ProgramError("Invalid fixed frame interval")
         self.frame_interval_ms=frame_interval_ms
-        self.lock=threading.RLock();self.closed=threading.Event();self.active=None
+        self.lock=threading.RLock();self.close_lock=threading.Lock();self.closed=threading.Event();self.active=None
         self.stage=None;self.pending=None;self.failure=None;self.egress=None;self.retiring=None
         self.thread=None;self.offset=0;self.last={};self.last_global=-1
         try:
@@ -367,14 +373,17 @@ class LiveSceneProgram:
             return tuple(dict.fromkeys(p.pid for p in processes if p is not None and p.poll() is None))
     def close(self):
         self.closed.set()
-        with self.lock:
-            stage=self.stage;self.stage=None
-            if stage is not None:
-                stage.cancelled=True;stage.completed.set()
-                if stage.timer:stage.timer.cancel()
-            active=self.active;retiring=self.retiring
-        if stage and stage.renderer is not active:stage.renderer.stop()
-        if active:active.stop()
-        if retiring and retiring is not active:retiring.stop()
-        _kill(self.egress)
-        if self.thread is not None and self.thread is not threading.current_thread():self.thread.join(timeout=IO_TIMEOUT+1)
+        # Serialize explicit close calls as well: the first may detach a
+        # candidate before it has been reaped.
+        with self.close_lock:
+            with self.lock:
+                stage=self.stage;self.stage=None
+                if stage is not None:
+                    stage.cancelled=True;stage.completed.set()
+                    if stage.timer:stage.timer.cancel()
+                active=self.active;retiring=self.retiring
+            if stage and stage.renderer is not active:stage.renderer.stop()
+            if active:active.stop()
+            if retiring and retiring is not active:retiring.stop()
+            _kill(self.egress)
+            if self.thread is not None and self.thread is not threading.current_thread():self.thread.join(timeout=IO_TIMEOUT+1)
