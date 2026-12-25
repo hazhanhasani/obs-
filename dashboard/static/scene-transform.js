@@ -42,6 +42,20 @@
     const x=bounded("x",dx),y=bounded("y",dy);
     return items.map(l=>({...l,x:tenth(l.x+x),y:tenth(l.y+y)}));
   }
+  // Approximate a static poster in the browser, never the full-rate video.
+  // Alpha multiplication matches the server's colorkey + original alpha mask.
+  function keyPixels(data,color,similarity,blend){
+    const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
+    const threshold=similarity/100,softness=blend/100,scale=255*Math.sqrt(3);
+    for(let i=0;i<data.length;i+=4){
+      if(!data[i+3])continue;
+      const r=data[i]-rgb[0],g=data[i+1]-rgb[1],b=data[i+2]-rgb[2];
+      const distance=Math.sqrt(r*r+g*g+b*b)/scale;
+      const mask=softness?clamp((distance-threshold)/softness,0,1):(distance<=threshold?0:1);
+      data[i+3]=data[i+3]*mask;
+    }
+    return data;
+  }
   function handleRects(layer,frame){
     const x=(frame.left||0)+layer.x*frame.width/100,y=(frame.top||0)+layer.y*frame.height/100;
     const w=layer.w*frame.width/100,h=layer.h*frame.height/100,t=44;
@@ -98,7 +112,7 @@
     undo(current){if(!this.canUndo)return null;this.group=null;this.future.push(JSON.stringify(current));return JSON.parse(this.past.pop());}
     redo(current){if(!this.canRedo)return null;this.group=null;this.past.push(JSON.stringify(current));return JSON.parse(this.future.pop());}
   }
-  const engine={transform,translateGroup,handleRects,hitTest,snap,History,HANDLES,MIN_POSITION,MAX_POSITION,MIN_SIZE,MAX_SIZE};
+  const engine={transform,translateGroup,keyPixels,handleRects,hitTest,snap,History,HANDLES,MIN_POSITION,MAX_POSITION,MIN_SIZE,MAX_SIZE};
   if(typeof module!=="undefined")module.exports=engine;
   else root.StreamCoreTransform=engine;
 })(typeof window!=="undefined"?window:globalThis);

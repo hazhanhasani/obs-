@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, features
 from scene_geometry import layer_bounds, ffmpeg_sizing
-from media_filters import filters_for, source_transforms
+from media_filters import filters_for, source_transforms, key_chains
 
 CANVAS_W, CANVAS_H = 1280, 720
 MAX_TEXT_LAYERS = 5
@@ -131,7 +131,9 @@ def effect_filters(layer, input_index, prev, output_index, canvas_width=CANVAS_W
     effect = layer.get("effect", "none")
     source = "".join(item + "," for item in source_transforms(layer))
     corrections = "".join("," + item for item in filters_for(layer))
-    filters = (f"[{input_index}:v]fps={fps},{source}{sizing}{corrections},setsar=1,"
+    prefix=f"[{input_index}:v]fps={fps},{source}{sizing}"
+    key, prefix=key_chains(layer,prefix,output_index,width,height)
+    filters = (f"{prefix}{corrections},setsar=1,"
                f"setpts=PTS-STARTPTS,colorchannelmixer=aa={opacity}")
     start = float(layer.get("start_sec", 0))
     if effect == "fade":
@@ -151,4 +153,4 @@ def effect_filters(layer, input_index, prev, output_index, canvas_width=CANVAS_W
         xexpr = f"{x}{sign}{width+25}*(1-{progress})"
     overlay = (f"[{prev}][ol{output_index}]overlay=x='{xexpr}':y={y}:shortest=0:"
                f"eof_action=repeat:format=auto:enable='{_enable(layer)}'[v{output_index}]")
-    return [filters, overlay]
+    return [*key, filters, overlay]

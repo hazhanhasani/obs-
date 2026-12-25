@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from output_profiles import validate_output_profile, resolve_output_profile
-from media_filters import COLOR_FIELDS, FLIP_FIELDS, color_value, CROP_FIELDS, rotation_value, crop_value
+from media_filters import COLOR_FIELDS, FLIP_FIELDS, color_value, CROP_FIELDS, rotation_value, crop_value, key_settings, MAX_KEY_PIXELS, MAX_KEY_SCENE_PIXELS
 from scene_geometry import canvas_size, CANVAS_PRESETS, layer_bounds
 from text_effects import (MAX_TEXT_LAYERS, COLOR, check_timing,
                           render_text_layer, effect_filters)
@@ -87,7 +87,11 @@ def init_scene_db(connect):
             ("scene_layers", (("audio_enabled", "INTEGER NOT NULL DEFAULT 0"),
                               ("audio_gain_db", "REAL NOT NULL DEFAULT 0"),
                               *((k, "INTEGER NOT NULL DEFAULT 100") for k in COLOR_FIELDS),
-                              *((k, "INTEGER NOT NULL DEFAULT 0") for k in (*FLIP_FIELDS, *CROP_FIELDS, "rotation")))),
+                              *((k, "INTEGER NOT NULL DEFAULT 0") for k in (*FLIP_FIELDS, *CROP_FIELDS, "rotation")),
+                              ("key_enabled","INTEGER NOT NULL DEFAULT 0"),
+                              ("key_color","TEXT NOT NULL DEFAULT '#00ff00'"),
+                              ("key_similarity","INTEGER NOT NULL DEFAULT 10"),
+                              ("key_blend","INTEGER NOT NULL DEFAULT 5"))),
         ):
             existing = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
             for column, declaration in columns:
@@ -106,7 +110,7 @@ def _source_metadata(item):
     return {**item, "locked": bool(item.get("locked", False)),
             "visible": bool(item.get("visible", True)),
             **({"audio_enabled": bool(item["audio_enabled"])} if "audio_enabled" in item else {}),
-            **{k: bool(item[k]) for k in FLIP_FIELDS if k in item}}
+            **{k: bool(item[k]) for k in (*FLIP_FIELDS,"key_enabled") if k in item}}
 
 def _validate_stack_ids(layers, texts):
     ids = [l.layer_id for l in [*layers, *(texts or [])] if hasattr(l, "layer_id")]
@@ -119,7 +123,7 @@ def scene_for(connect, channel):
         if row is None:
             raise LookupError("کانال پیدا نشد.")
         layers = [_source_metadata(dict(x)) for x in db.execute(
-            "SELECT layer_id,media_file,x,y,w,h,fit,opacity,effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index,audio_enabled,audio_gain_db,brightness,contrast,saturation,flip_h,flip_v,rotation,crop_left,crop_top,crop_right,crop_bottom "
+            "SELECT layer_id,media_file,x,y,w,h,fit,opacity,effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index,audio_enabled,audio_gain_db,brightness,contrast,saturation,flip_h,flip_v,rotation,crop_left,crop_top,crop_right,crop_bottom,key_enabled,key_color,key_similarity,key_blend "
             "FROM scene_layers WHERE channel_id=? ORDER BY layer_order", (channel,)
         )]
         text_layers = [_source_metadata(dict(x)) for x in db.execute(
@@ -139,6 +143,22 @@ def scene_for(connect, channel):
                 "audio_base_enabled":bool(preset_row["audio_base_enabled"]) if preset_row else True,
                 "audio_base_gain_db":preset_row["audio_base_gain_db"] if preset_row else 0,
                 "layers":layers, "text_layers":text_layers, "desired":bool(row["desired"])}
+
+def validate_key_budget(layers, canvas_preset):
+    width,height=canvas_size(canvas_preset)
+    pixels=0
+    for layer in layers:
+        item=layer if isinstance(layer,dict) else layer.model_dump() if hasattr(layer,"model_dump") else vars(layer)
+        enabled,_,_,_=key_settings(item)
+        if enabled:
+            bounds=layer_bounds(item,width,height)
+            area=bounds.width*bounds.height
+            if area>MAX_KEY_PIXELS:
+                raise ValueError("حذف رنگ برای کادر بیش از ۲٬۰۷۳٬۶۰۰ پیکسل مجاز نیست؛ اندازه لایه را کم کنید.")
+            if item.get("visible",True):pixels+=area
+    if pixels>MAX_KEY_SCENE_PIXELS:
+        raise ValueError("مساحت مجموع لایه‌های فعال حذف رنگ بیش از دو کادر Full HD است.")
+
 
 def validate_scene(connect, base_file, layers):
     if len(layers)>MAX_LAYERS:
@@ -169,6 +189,7 @@ def validate_scene(connect, base_file, layers):
         for k in COLOR_FIELDS: color_value(getattr(l,k,100))
         rotation_value(getattr(l,"rotation",0))
         for k in CROP_FIELDS: crop_value(getattr(l,k,0))
+        key_settings(l.model_dump() if hasattr(l,"model_dump") else vars(l))
         if getattr(l,"audio_enabled",False) and (media[l.media_file]!="video" or
                 any(getattr(l,k,0) for k in ("start_sec","duration_sec","repeat_sec"))):
             raise ValueError("صدا فقط برای لایه ویدئویی بدون زمان‌بندی قابل فعال‌سازی است.")
@@ -203,6 +224,7 @@ def validate_text_layers(items):
 def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_preset=None,
                audio_base_enabled=None, audio_base_gain_db=None, output_profile=None):
     media=validate_scene(connect,base_file,layers)
+    validate_key_budget(layers,canvas_preset or scene_for(connect,channel)["canvas_preset"])
     if audio_base_gain_db is not None: audio_gain(audio_base_gain_db)
     if output_profile is not None: validate_output_profile(output_profile)
     _validate_stack_ids(layers, text_layers)
@@ -221,8 +243,8 @@ def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_pre
         db.execute("DELETE FROM scene_layers WHERE channel_id=?", (channel,))
         db.executemany(
             "INSERT INTO scene_layers(channel_id,layer_id,media_file,x,y,w,h,fit,opacity,"
-            "effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index,audio_enabled,audio_gain_db,brightness,contrast,saturation,flip_h,flip_v,rotation,crop_left,crop_top,crop_right,crop_bottom)"
-            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index,audio_enabled,audio_gain_db,brightness,contrast,saturation,flip_h,flip_v,rotation,crop_left,crop_top,crop_right,crop_bottom,key_enabled,key_color,key_similarity,key_blend)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [(channel,l.layer_id,l.media_file,l.x,l.y,l.w,l.h,l.fit,l.opacity,
               getattr(l,"effect","none"),getattr(l,"start_sec",0),
               getattr(l,"duration_sec",0),getattr(l,"repeat_sec",0),i,
@@ -231,7 +253,8 @@ def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_pre
               *(color_value(getattr(l,k,100)) for k in COLOR_FIELDS),
               *(bool(getattr(l,k,False)) for k in FLIP_FIELDS),
               rotation_value(getattr(l,"rotation",0)),
-              *(crop_value(getattr(l,k,0)) for k in CROP_FIELDS))
+              *(crop_value(getattr(l,k,0)) for k in CROP_FIELDS),
+              *key_settings(l.model_dump() if hasattr(l,"model_dump") else vars(l)))
              for i,l in enumerate(layers)]
         )
         if text_layers is not None:
@@ -320,6 +343,7 @@ def preflight_scene(media_root, base_file, layers, text_layers, canvas_preset="l
     _validate_stack_ids(layers, text_layers)
     _, _, _, fps = resolve_output_profile(output_profile, scene_encoder_profile())
     width, height = canvas_size(canvas_preset)
+    validate_key_budget(layers,canvas_preset)
     if base_file:
         _media_file(media_root, base_file)
     for i, layer in enumerate(layers):
@@ -345,7 +369,7 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
             media = [dict(r) for r in db.execute(
                 "SELECT sl.layer_id,sl.media_file,sl.x,sl.y,sl.w,sl.h,sl.fit,sl.opacity,"
                 "sl.effect,sl.start_sec,sl.duration_sec,sl.repeat_sec,"
-                "sl.layer_order,sl.locked,sl.visible,sl.z_index,sl.audio_enabled,sl.audio_gain_db,sl.brightness,sl.contrast,sl.saturation,sl.flip_h,sl.flip_v,sl.rotation,sl.crop_left,sl.crop_top,sl.crop_right,sl.crop_bottom,m.kind FROM scene_layers sl "
+                "sl.layer_order,sl.locked,sl.visible,sl.z_index,sl.audio_enabled,sl.audio_gain_db,sl.brightness,sl.contrast,sl.saturation,sl.flip_h,sl.flip_v,sl.rotation,sl.crop_left,sl.crop_top,sl.crop_right,sl.crop_bottom,sl.key_enabled,sl.key_color,sl.key_similarity,sl.key_blend,m.kind FROM scene_layers sl "
                 "JOIN media m ON m.file=sl.media_file WHERE sl.channel_id=? "
                 "ORDER BY sl.layer_order", (channel,)
             )]
@@ -363,6 +387,7 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
     saved = scene_for(connect, channel)
     override = scene_override or {}
     preset = override.get("canvas_preset") or saved["canvas_preset"]
+    validate_key_budget(media,preset)
     encoder_preset, threads, bitrate, fps = resolve_output_profile(
         override.get("output_profile") or saved["output_profile"], scene_encoder_profile())
     base_enabled = override.get("audio_base_enabled")

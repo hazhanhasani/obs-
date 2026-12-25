@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — chroma key
+- Per-media-layer RGB key with adjustable color, similarity and edge softness; preserves original alpha and transparent sizing padding.
+- Bounded static browser preview and real FFmpeg snapshot, additive persistence, named drafts and undo.
+- Caps keyed pixel area and skips the complete key graph when disabled.
+
 ## Unreleased — private replay buffer
 - Opt-in rolling completed segments, explicit clip saving to the private recording library, stream copy throughout.
 - Shared reader limits, bounded disk/time, authenticated controls and disposable scratch cleanup.

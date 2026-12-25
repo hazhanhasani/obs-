@@ -137,13 +137,51 @@
   const filterValue=(v)=>v==null||!Number.isFinite(Number(v))?100:clamp(Math.round(Number(v)),0,200);
   const filterDefaults=(l)=>Object.fromEntries([...filterNames.map(k=>[k,filterValue(l[k])]),...flipNames.map(k=>[k,!!l[k]])]);
   const filterCSS=(l)=>{const f=filterDefaults(l);if(filterNames.every(k=>f[k]===100)&&flipNames.every(k=>!f[k]))return "";return "filter:saturate("+f.saturation+"%) contrast("+f.contrast+"%) brightness("+f.brightness+"%);transform:scale("+ (f.flip_h?-1:1)+","+(f.flip_v?-1:1)+");";};
+  const keyDefaults=l=>({
+    key_enabled:!!l.key_enabled,
+    key_color:/^#[0-9a-f]{6}$/i.test(l.key_color||"")?l.key_color.toLowerCase():"#00ff00",
+    key_similarity:l.key_similarity==null||!Number.isFinite(Number(l.key_similarity))?10:clamp(Math.round(Number(l.key_similarity)),1,100),
+    key_blend:l.key_blend==null||!Number.isFinite(Number(l.key_blend))?5:clamp(Math.round(Number(l.key_blend)),0,100)
+  });
+  const keyPosterCache=new Map();
+  function updateKeyPreviews(){
+    for(const image of $("scene-items").querySelectorAll(".scene-item.key-enabled img")){
+      const layer=getLayer(image.closest("[data-layer]")?.dataset.layer);
+      if(!layer)continue;
+      const key=keyDefaults(layer);
+      const cacheKey=[poster(layer.media_file),key.key_color,key.key_similarity,key.key_blend].join("|");
+      const paint=()=>{
+        if(!image.isConnected||!image.naturalWidth||!image.naturalHeight)return;
+        try{
+          let masked=keyPosterCache.get(cacheKey);
+          if(!masked){
+            // Bound CPU and memory: at most 480px on the longest poster side.
+            const width=image.naturalWidth,height=image.naturalHeight,ratio=Math.min(1,480/Math.max(width,height));
+            const canvas=document.createElement("canvas");
+            canvas.width=Math.max(1,Math.round(width*ratio));canvas.height=Math.max(1,Math.round(height*ratio));
+            const ctx=canvas.getContext("2d",{willReadFrequently:true});
+            ctx.drawImage(image,0,0,canvas.width,canvas.height);
+            const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
+            window.StreamCoreTransform.keyPixels(pixels.data,key.key_color,key.key_similarity,key.key_blend);
+            ctx.putImageData(pixels,0,0);
+            masked={url:canvas.toDataURL("image/png"),width,height};
+            if(keyPosterCache.size>=8)keyPosterCache.delete(keyPosterCache.keys().next().value);
+            keyPosterCache.set(cacheKey,masked);
+          }
+          image.dataset.posterWidth=String(masked.width);image.dataset.posterHeight=String(masked.height);
+          image.src=masked.url;image.dataset.keyPreview="ready";
+        }catch(_){image.dataset.keyPreview="unavailable";}
+      };
+      if(image.complete)paint();else image.addEventListener("load",paint,{once:true});
+    }
+  }
   const cropNames=["crop_left","crop_top","crop_right","crop_bottom"];
   const cropValue=v=>Number.isFinite(Number(v))?clamp(Math.round(Number(v)),0,45):0;
   const rotationValue=v=>[0,90,180,270].includes(Number(v))?Number(v):0;
   const sourceDefaults=l=>({rotation:rotationValue(l.rotation),...Object.fromEntries(cropNames.map(k=>[k,cropValue(l[k])]))});
   const croppedAspect=(l,image)=>{
     const t=sourceDefaults(l);
-    return image.naturalWidth*(100-t.crop_left-t.crop_right)/(image.naturalHeight*(100-t.crop_top-t.crop_bottom));
+    return (Number(image.dataset?.posterWidth)||image.naturalWidth)*(100-t.crop_left-t.crop_right)/((Number(image.dataset?.posterHeight)||image.naturalHeight)*(100-t.crop_top-t.crop_bottom));
   };
   function sourceImage(l){
     const t=sourceDefaults(l),f=filterDefaults(l),url=poster(l.media_file);
@@ -172,7 +210,7 @@
   }
   const normalize=(l)=>({...l,locked:!!l.locked,visible:l.visible!==false&&l.visible!==0,effect:l.effect||"none",start_sec:Number(l.start_sec)||0,
     duration_sec:Number(l.duration_sec)||0,repeat_sec:Number(l.repeat_sec)||0,
-    ...(typeof l.text!=="string"?{audio_enabled:!!l.audio_enabled,audio_gain_db:Number(l.audio_gain_db)||0,...filterDefaults(l),...sourceDefaults(l)}:{})});
+    ...(typeof l.text!=="string"?{audio_enabled:!!l.audio_enabled,audio_gain_db:Number(l.audio_gain_db)||0,...filterDefaults(l),...sourceDefaults(l),...keyDefaults(l)}:{})});
   const poster=(name)=>{const m=byFile(name);return m?"/api/media/poster/"+m.id:"";};
   const fileName=(name)=>byFile(name)?.name||"Unknown file";
   function invalidateActualPreview(){
@@ -228,7 +266,7 @@
     const mediaHtml=layers.filter(l=>l.visible!==false).map((l,i)=>{
       const m=byFile(l.media_file);
       const css='left:'+l.x+'%;top:'+l.y+'%;width:'+l.w+'%;height:'+l.h+'%;opacity:'+(l.opacity/100)+';z-index:'+orderedLayers().indexOf(l)+';';
-      return '<div class="scene-item '+(selected===l.layer_id?"selected":"")+(groupIds.includes(l.layer_id)?" group-selected":"")+'" data-layer="'+safe(l.layer_id)+'" style="'+css+'" data-locked="'+!!l.locked+'" tabindex="0" role="button" aria-label="انتخاب لایه '+(i+1)+'">'
+      return '<div class="scene-item '+(l.key_enabled?"key-enabled ":"")+(selected===l.layer_id?"selected":"")+(groupIds.includes(l.layer_id)?" group-selected":"")+'" data-layer="'+safe(l.layer_id)+'" style="'+css+'" data-locked="'+!!l.locked+'" tabindex="0" role="button" aria-label="انتخاب لایه '+(i+1)+'">'
         +sourceImage(l)
         +(m?.kind==="video"?'<span class="scene-video-chip"><i class="bi bi-play-fill"></i> ویدئو</span>':'')
         +'<span class="scene-item-name">'+(i+1)+'</span></div>';
@@ -244,7 +282,7 @@
     const current=getLayer(selected);
     const selection=current&&current.visible!==false&&!current.locked&&!groupActive()?'<div class="scene-transform" data-layer="'+safe(selected)+'" style="left:'+current.x+'%;top:'+current.y+'%;width:'+current.w+'%;height:'+current.h+'%;">'+cornerHandles()+'</div>':"";
     $("scene-items").innerHTML=[...mediaHtml,...textHtml,selection].join("");
-    updateSourcePreviews();
+    updateSourcePreviews();updateKeyPreviews();
     state(selected?"selected":"idle");
     function listItem(l,i,textLayer){
       const icon=textLayer?"bi-fonts":byFile(l.media_file)?.kind==="image"?"bi-image":"bi-film";
@@ -295,6 +333,16 @@
     for(const k of flipNames)item[k]=reset?false:$("scene-filter-"+k).checked;
     checkpoint(before);markDirty();preview();
   }
+  function keyChanged(reset=false){
+    if(drag)return;
+    const item=getLayer(selected);
+    if(!item||item.locked||isText(item))return;
+    const before=snapshot();
+    Object.assign(item,keyDefaults(reset?{}:{key_enabled:$("scene-key-enabled").checked,
+      key_color:$("scene-key-color").value,key_similarity:$("scene-key-similarity").value,
+      key_blend:$("scene-key-blend").value}));
+    checkpoint(before);markDirty();preview();
+  }
   function sourceTransformChanged(reset=false){
     if(drag)return;
     const item=getLayer(selected);
@@ -318,10 +366,17 @@
     $("scene-fit-container").hidden=textItem;
     $("scene-media-filters").hidden=textItem;
     $("scene-source-transform").hidden=textItem;
+    $("scene-chroma-key").hidden=textItem;
     if(!textItem){
       const t=sourceDefaults(item);
       $("scene-source-rotation").value=String(t.rotation);
       for(const k of cropNames)$("scene-source-"+k).value=t[k];
+      const key=keyDefaults(item);
+      $("scene-key-enabled").checked=key.key_enabled;
+      for(const field of ["color","similarity","blend"]){
+        $("scene-key-"+field).value=String(key["key_"+field]);
+        $("scene-key-"+field).disabled=!!item.locked||!key.key_enabled;
+      }
       const f=filterDefaults(item);
       for(const k of filterNames)$("scene-filter-"+k).value=f[k];
       for(const k of flipNames)$("scene-filter-"+k).checked=f[k];
@@ -978,6 +1033,8 @@
     for(const id of ["scene-audio-layer-enabled","scene-audio-layer-gain"])$(id)?.addEventListener("change",layerAudioChanged);
     for(const k of [...filterNames,...flipNames])$("scene-filter-"+k).addEventListener("change",()=>layerFiltersChanged());
     $("scene-filter-reset").addEventListener("click",()=>layerFiltersChanged(true));
+    for(const field of ["enabled","color","similarity","blend"])$("scene-key-"+field).addEventListener("change",()=>keyChanged());
+    $("scene-key-reset").addEventListener("click",()=>keyChanged(true));
     for(const k of ["rotation",...cropNames])$("scene-source-"+k).addEventListener("change",()=>sourceTransformChanged());
     $("scene-source-reset").addEventListener("click",()=>sourceTransformChanged(true));
     if($("scene-library")){

@@ -5,7 +5,7 @@ import sqlite3
 import time
 import unicodedata
 
-from scene import validate_scene, validate_text_layers, _validate_stack_ids
+from scene import validate_scene, validate_text_layers, _validate_stack_ids, validate_key_budget
 from scene_geometry import canvas_size
 
 MAX_SCENES = 32
@@ -68,6 +68,7 @@ def store_scene(connect, channel, name, scene, scene_id=None):
     """Only store a validated snapshot; do not spawn FFmpeg or mutate the channel."""
     name = scene_name(name)
     canvas_size(scene.canvas_preset)
+    validate_key_budget(scene.layers,scene.canvas_preset)
     _validate_stack_ids(scene.layers, scene.text_layers)
     validate_text_layers(scene.text_layers)
     with connect() as db:

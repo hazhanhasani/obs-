@@ -1,5 +1,6 @@
 """Bounded RGB corrections for media layers; no arbitrary filter expressions."""
 import math
+import re
 
 COLOR_FIELDS = ("brightness", "contrast", "saturation")
 FLIP_FIELDS = ("flip_h", "flip_v")
@@ -55,3 +56,39 @@ def source_transforms(layer):
     elif angle == 270:
         result.append("transpose=cclock")
     return result
+
+# RGB distance key with original alpha preserved, at fitted layer resolution.
+MAX_KEY_PIXELS = 1920*1080
+MAX_KEY_SCENE_PIXELS = 2*MAX_KEY_PIXELS
+
+def key_settings(layer):
+    enabled=layer.get("key_enabled",False)
+    color=layer.get("key_color","#00ff00")
+    similarity=layer.get("key_similarity",10)
+    blend=layer.get("key_blend",5)
+    if type(enabled) not in (bool,int) or enabled not in (0,1):
+        raise ValueError("وضعیت حذف رنگ معتبر نیست.")
+    if not isinstance(color,str) or not re.fullmatch(r"#[a-fA-F0-9]{6}",color):
+        raise ValueError("رنگ پس‌زمینه معتبر نیست.")
+    if type(similarity) is not int or not 1<=similarity<=100:
+        raise ValueError("شباهت رنگ باید بین ۱ تا ۱۰۰ درصد باشد.")
+    if type(blend) is not int or not 0<=blend<=100:
+        raise ValueError("نرمی لبه باید بین صفر تا ۱۰۰ درصد باشد.")
+    return bool(enabled),color.lower(),similarity,blend
+
+def key_chains(layer, prefix, index, width, height):
+    enabled,color,similarity,blend=key_settings(layer)
+    if not enabled:
+        return [],prefix
+    if width*height>MAX_KEY_PIXELS:
+        raise ValueError("حذف رنگ برای کادر بیش از ۲٬۰۷۳٬۶۰۰ پیکسل مجاز نیست؛ اندازه لایه را کم کنید.")
+    # colorkey overwrites alpha, including transparent padding. Preserve the
+    # original alpha and multiply by the generated key mask before alphamerge.
+    i=str(index)
+    return [
+        prefix+f",split=2[ks{i}][ka{i}]",
+        f"[ks{i}]colorkey=color=0x{color[1:]}:similarity={similarity/100:.2f}:blend={blend/100:.2f},split=2[kr{i}][km{i}]",
+        f"[ka{i}]alphaextract[ko{i}]",
+        f"[km{i}]alphaextract[kk{i}]",
+        f"[ko{i}][kk{i}]blend=all_mode=multiply[kf{i}]",
+    ],f"[kr{i}][kf{i}]alphamerge,format=rgba"
