@@ -1,6 +1,10 @@
 {$STREAM_DOMAIN} {
   encode zstd gzip
 
+  # Only TLS; no subdomain/preload policy. One-day rollback window.
+  @secure protocol https
+  header @secure Strict-Transport-Security "max-age=86400"
+
   @internal path /internal /internal/*
   handle @internal {
     respond 403

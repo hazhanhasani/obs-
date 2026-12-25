@@ -141,6 +141,45 @@ class DashboardIntegrationTest(unittest.TestCase):
         self.assertIn("function uploadMediaFile(", frontend)
         self.assertIn('if(pageName!=="dashboard" && state.playerKey!==null)stopPlayer()', frontend)
 
+    def test_offline_browser_assets_are_local_and_csp_allows_hls_worker(self):
+        import re
+        with TestClient(streamcore.app) as client:
+            index = client.get("/")
+            csp = index.headers["content-security-policy"]
+            self.assertNotIn("cdn.jsdelivr.net", index.text)
+            self.assertNotIn("cdn.jsdelivr.net", csp)
+            self.assertIn("worker-src 'self' blob:", csp)
+            assets = re.findall(r'<(?:script|link)\b[^>]*(?:src|href)="([^"]+)"', index.text)
+            self.assertTrue(assets)
+            self.assertTrue(all(path.startswith("/assets/") for path in assets))
+            for path in assets:
+                self.assertEqual(client.get(path).status_code, 200, path)
+            hls = client.get("/assets/vendor/hls/hls.min.js")
+            css = client.get("/assets/vendor/bootstrap-icons/font/bootstrap-icons.min.css")
+            font = client.get("/assets/vendor/bootstrap-icons/font/fonts/bootstrap-icons.woff2")
+            self.assertEqual(hls.status_code, 200)
+            self.assertIn(b"1.6.15", hls.content)
+            self.assertEqual(css.status_code, 200)
+            self.assertIn(b"bootstrap-icons.woff2", css.content)
+            self.assertEqual(font.status_code, 200)
+            self.assertEqual(font.content[:4], b"wOF2")
+            self.assertEqual(hls.headers["cache-control"], "public, max-age=86400")
+            self.assertEqual(font.headers["cache-control"], "public, max-age=86400")
+            self.assertEqual(client.get("/api/session").headers["cache-control"], "no-store")
+            self.assertEqual(index.headers["cache-control"], "no-store")
+
+    def test_vendored_browser_asset_checksums(self):
+        import hashlib
+        import json
+        root = Path(__file__).resolve().parents[1] / "dashboard" / "static" / "vendor"
+        manifest = json.loads((root / "MANIFEST.json").read_text())
+        self.assertEqual(manifest["hls.js"]["version"], "1.6.15")
+        self.assertEqual(manifest["bootstrap-icons"]["version"], "1.11.3")
+        for package in manifest.values():
+            for name, expected in package["files_sha256"].items():
+                self.assertEqual(hashlib.sha256((root / name).read_bytes()).hexdigest(), expected, name)
+        self.assertTrue((root / "hls" / "LICENSE-APACHE-2.0.txt").is_file())
+
     def test_source_path_rejected(self):
         controller = streamcore.Controller()
         with self.assertRaises(ValueError):

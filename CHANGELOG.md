@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.4-alpha — local frontend assets and TLS hardening
+- Serve pinned unmodified Hls.js and Bootstrap Icons/font assets locally, with upstream license notices, SHA-256 inventory and offline browser regression.
+- Remove third-party CDN trust from CSP; allow HLS's local blob worker. Cache only public vendor assets for one day, leaving authenticated data and HTML no-store.
+- Add HTTPS-only HSTS with a conservative one-day policy (no preload or subdomains), and a Compose config generation so existing Caddy deployments reload the changed config. Real loopback HTTP/TLS regression verifies behavior.
+- These improvements remove a browser network dependency; they do not certify remote Telegram viewer playback or add an encoder.
+
 ## 0.10.3-alpha — scene workbench and preview latency
 - Reorganize studio into compact command deck, main canvas, source manager, inspector and configuration dock; three panes on wide screens, mobile jump links and draft indicator outside program pixels.
 - Lower Hls.js preview target from three to two segments with bounded four-segment latency threshold and 1.05x catch-up. Show library-estimated live-edge distance; not remote delivery latency.

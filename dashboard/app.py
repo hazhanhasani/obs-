@@ -349,10 +349,22 @@ async def security_headers(request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Cache-Control"] = "no-store"
+    # Only the unmodified, public vendor files can be cached. Never cache
+    # HTML, API/session responses, thumbnails or authenticated media.
+    public_vendor_assets = {
+        "/assets/vendor/hls/hls.min.js",
+        "/assets/vendor/bootstrap-icons/font/bootstrap-icons.min.css",
+        "/assets/vendor/bootstrap-icons/font/fonts/bootstrap-icons.woff",
+        "/assets/vendor/bootstrap-icons/font/fonts/bootstrap-icons.woff2",
+    }
+    response.headers["Cache-Control"] = (
+        "public, max-age=86400" if request.method in {"GET", "HEAD"}
+        and request.url.path in public_vendor_assets and response.status_code in {200, 304}
+        else "no-store"
+    )
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; "
-        "style-src 'self' https://cdn.jsdelivr.net; style-src-attr 'unsafe-inline'; font-src 'self' https://cdn.jsdelivr.net data:; "
+        "default-src 'self'; script-src 'self'; worker-src 'self' blob:; "
+        "style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self' data:; "
         "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; "
         "object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
     )
