@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Enable StreamCore unattended stable-release checks on an existing VPS.
+# Enable StreamCore unattended published-release checks on an existing VPS.
 set -Eeuo pipefail
 [[ "$(id -u)" == 0 ]] || { echo "Please use sudo/root." >&2; exit 1; }
 APP=/opt/streamcore
@@ -12,7 +12,7 @@ install -m 0644 "$APP/systemd/streamcore-release-update.service" /etc/systemd/sy
 install -m 0644 "$APP/systemd/streamcore-release-update.timer" /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now streamcore-release-update.timer
-printf 'Stable-release update checks enabled (every 6 hours).\n'
+printf 'Release update checks enabled (stable by default; alpha opt-in) (every 6 hours).\n'
 printf 'Inspect: systemctl list-timers streamcore-release-update.timer\n'
 printf 'Logs: journalctl -u streamcore-release-update.service -n 40 --no-pager\n'
 printf 'Manual check: systemctl start streamcore-release-update.service\n'

@@ -68,3 +68,27 @@ class ReleaseCheckTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+class AlphaChannelTests(unittest.TestCase):
+    def release(self, tag, pre=False, draft=False):
+        return {"tag_name":tag,"prerelease":pre,"draft":draft}
+
+    def test_explicit_opt_in_and_release_flags(self):
+        alpha=self.release("v0.10.1-alpha",True)
+        self.assertIsNone(release_checker.new_release("0.10.0-alpha",alpha))
+        self.assertEqual(release_checker.new_release("0.10.0-alpha",alpha,"alpha"),"v0.10.1-alpha")
+        self.assertIsNone(release_checker.new_release("0.10.1-alpha",alpha,"alpha"))
+        self.assertIsNone(release_checker.new_release("0.10.1",alpha,"alpha"))
+        self.assertIsNone(release_checker.new_release("0.10.0-alpha",self.release("v0.10.2-alpha",False),"alpha"))
+        self.assertIsNone(release_checker.new_release("0.10.0-alpha",self.release("v0.10.2-alpha",True,True),"alpha"))
+        self.assertIsNone(release_checker.new_release("0.10.0-alpha",self.release("v0.10.2-beta",True),"alpha"))
+        self.assertIsNone(release_checker.new_release("0.10.0-alpha",alpha,"bogus"))
+
+    def test_select_latest_numeric_and_stable_wins_same_version(self):
+        releases=[self.release("v0.10.2-alpha",True),self.release("v0.10.10-alpha",True),
+                  self.release("v0.10.10"),self.release("v0.10.11-alpha",True,True),
+                  self.release("v9.99.99-rc1",True),None,{"tag_name":["bad"]}]
+        self.assertEqual(release_checker.select_release("0.10.1-alpha",releases,"alpha"),"v0.10.10")
+        self.assertEqual(release_checker.select_release("0.10.1-alpha",releases[:-5],"alpha"),"v0.10.10-alpha")
+        self.assertIsNone(release_checker.select_release("0.10.10",releases,"alpha"))
+        self.assertIsNone(release_checker.select_release("0.10.0-alpha",{"unexpected":"object"},"alpha"))

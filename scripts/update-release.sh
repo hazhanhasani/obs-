@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Safe unattended StreamCore deployment from published GitHub stable Releases.
+# Safe unattended StreamCore deployment from published GitHub Releases.
 set -Eeuo pipefail
 umask 077
 APP=/opt/streamcore
@@ -23,8 +23,17 @@ flock -n 9 || { say "Update already running"; exit 0; }
 cd "$APP"
 setting(){ sed -n "s/^$1=//p" .env | head -1 | tr -d '\r'; }
 [[ "$(setting AUTO_UPDATE_ENABLED)" != "false" ]] || exit 0
-tag="$(python3 scripts/release-check.py VERSION 2>/dev/null)" ||
-  { say "No newer published stable release."; exit 0; }
+channel="$(setting AUTO_UPDATE_CHANNEL)"
+channel="${channel:-stable}"
+[[ "$channel" == stable || "$channel" == alpha ]] || stop "Invalid AUTO_UPDATE_CHANNEL; use stable or alpha."
+if tag="$(python3 scripts/release-check.py VERSION --channel "$channel")"; then :
+else
+  result=$?
+  if [[ "$result" == 1 ]]; then say "No newer published $channel release."; exit 0; fi
+  stop "Could not verify published $channel releases; no update attempted."
+fi
+[[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-alpha)?$ ]] || stop "Malformed release tag."
+[[ "$channel" == alpha || "$tag" != *-alpha ]] || stop "Stable channel refuses prerelease."
 say "New release detected: $tag"
 if [[ "$MODE" == "--check" ]]; then
   say "Dry run: release available, no Git checkout, backup, or Docker action."
@@ -33,18 +42,24 @@ fi
 git fetch --quiet --no-tags origin "refs/tags/$tag:refs/tags/$tag" ||
   stop "Could not fetch release tag."
 target="$(git rev-parse --verify "refs/tags/$tag^{commit}")"
+if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
+  git fetch --quiet --unshallow origin main || stop "Could not fetch full main history."
+else
+  git fetch --quiet origin main || stop "Could not verify release ancestry."
+fi
+git merge-base --is-ancestor "$target" origin/main || stop "Release is not reachable from official main."
+# The optional ingress deployment may have been started manually with -f flags.
+existing="$(docker compose ps -q dashboard)" || stop "Could not inspect dashboard."
+[[ -n "$existing" ]] || stop "Dashboard is unavailable; update postponed."
+config_files="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project.config_files" }}' "$existing")" || stop "Could not inspect existing Compose configuration."
+if [[ "$config_files" == *compose.ingest.yaml* && "${COMPOSE_FILE:-}" != *compose.ingest.yaml* ]] && ! grep -Eq '^COMPOSE_FILE=.*compose.ingest.yaml([:[:space:]]|$)' .env; then
+  stop "Existing ingest overlay detected; preserve COMPOSE_FILE=compose.yaml:compose.ingest.yaml in .env before auto-updating."
+fi
 release_version="$(git show "$target:VERSION" | tr -d '[:space:]')"
 [[ "$release_version" == "$tag" || "v$release_version" == "$tag" ]] ||
   stop "Tag and VERSION mismatch."
-if [[ "$(setting AUTO_UPDATE_ALLOW_LIVE)" != "true" ]]; then
-  desired="$(docker compose exec -T dashboard python3 -c '
-import sqlite3
-with sqlite3.connect("/data/streamcore.sqlite3") as db:
- print(db.execute("SELECT count(*) FROM channels WHERE desired=1").fetchone()[0])
-' 2>/dev/null)" || { say "Cannot determine live stream state: postponed."; exit 0; }
-  [[ "$desired" =~ ^[0-9]+$ ]] || stop "Invalid active channel count."
-  if (( desired > 0 )); then say "Live channels active; deferring update."; exit 0; fi
-fi
+source "$APP/scripts/update-safety.sh"
+can_update_now || exit 0
 old="$(git rev-parse HEAD)"
 # A release must advance the installation; never deploy a tag that rewinds
 # main or introduces unrelated history.
@@ -92,6 +107,14 @@ trap rollback ERR
 git merge --ff-only --quiet "$target"
 docker compose config --quiet
 docker compose build dashboard
+# Builds can take minutes on small VPSs. Re-check immediately before replacing
+# containers, so a newly started channel or imminent schedule postpones rollout.
+if ! can_update_now; then
+  trap - ERR
+  git reset --hard --quiet "$old" || stop "Could not restore pre-update checkout."
+  say "Build complete but rollout deferred; existing containers were not replaced."
+  exit 0
+fi
 docker compose up -d
 healthy=false
 for attempt in $(seq 1 30); do

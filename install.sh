@@ -101,6 +101,7 @@ parse_domain_arg() {
   DOMAIN_CLI="${STREAMCORE_DOMAIN:-}"
   INSTALL_REF=""
   INSTALL_PREVIEW=0
+  INSTALL_UPDATE_CHANNEL=""
   while [[ "$#" -gt 0 ]]; do
     case "$1" in
       --domain|-d)
@@ -111,9 +112,12 @@ parse_domain_arg() {
       --ref)
         [[ "$#" -ge 2 && "$2" =~ ^[0-9a-f]{40}$ ]] || die "--ref must be a complete lowercase Git commit SHA (40 hex characters)."
         INSTALL_REF="$2"; shift 2 ;;
+      --updates)
+        [[ "$#" -ge 2 && ("$2" == stable || "$2" == alpha) ]] || die "--updates requires stable or alpha."
+        INSTALL_UPDATE_CHANNEL="$2"; shift 2 ;;
       --preview) INSTALL_PREVIEW=1; shift ;;
       --help|-h)
-        printf 'Usage: bash install.sh [--domain YOUR_DOMAIN] [--ref COMMIT_SHA] [--preview]\n'
+        printf 'Usage: bash install.sh [--domain YOUR_DOMAIN] [--ref COMMIT_SHA] [--updates stable|alpha] [--preview]\n'
         exit 0
         ;;
       *) die "Unknown option: $1" ;;
@@ -302,11 +306,21 @@ configure() {
       printf 'ADMIN_PASSWORD=%s\n' "$password"
       printf 'SESSION_SECRET=%s\n' "$secret"
       printf 'COOKIE_SECURE=true\nMAX_UPLOAD_MB=1024\n'
-      printf 'AUTO_UPDATE_ENABLED=true\nAUTO_UPDATE_ALLOW_LIVE=false\n'
+      printf 'AUTO_UPDATE_ENABLED=true\nAUTO_UPDATE_CHANNEL=%s\nAUTO_UPDATE_ALLOW_LIVE=false\n' "${INSTALL_UPDATE_CHANNEL:-stable}"
     } > "$tmp"
     chmod 600 "$tmp"
     mv -f "$tmp" "$ENV_FILE"
   fi
+  if [[ -n "${INSTALL_UPDATE_CHANNEL:-}" && "${EXISTING_CONFIG:-0}" == 1 ]]; then
+    tmp="$(mktemp "$APP_DIR/.env.XXXXXXXX")"
+    awk -v value="$INSTALL_UPDATE_CHANNEL" 'BEGIN{seen=0}
+      /^AUTO_UPDATE_CHANNEL=/ {if(!seen)print "AUTO_UPDATE_CHANNEL="value;seen=1;next}
+      {print}
+      END{if(!seen)print "AUTO_UPDATE_CHANNEL="value}' "$ENV_FILE" > "$tmp"
+    chmod 600 "$tmp"
+    mv -f "$tmp" "$ENV_FILE"
+  fi
+  if [[ -n "${INSTALL_UPDATE_CHANNEL:-}" ]]; then info "Selected update channel: $INSTALL_UPDATE_CHANNEL"; fi
   LOGIN_USERNAME="$username"
   LOGIN_PASSWORD="$password"
 }

@@ -6,11 +6,11 @@
 **کنترل حرفه‌ای پخش، تدوین صحنه و مدیریت رسانه از روی سرور شخصی شما**
 
 [![اعتبارسنجی خودکار](https://github.com/hazhanhasani/obs-/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/hazhanhasani/obs-/actions/workflows/validate.yml)
-![نسخهٔ آزمایشی](https://img.shields.io/badge/version-0.10.0--alpha-ff7130?style=flat-square)
+![نسخهٔ آزمایشی](https://img.shields.io/badge/version-0.10.1--alpha-ff7130?style=flat-square)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04%2B-E95420?style=flat-square&logo=ubuntu&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
 
-[نصب و راه‌اندازی](#نصب-و-راه‌اندازی) · [امکانات](#امکانات) · [مستندات](#مستندات) · [گزارش مشکل](https://github.com/hazhanhasani/obs-/issues)
+[نصب و راه‌اندازی](#نصب-و-راه‌اندازی) · [امکانات](#امکانات) · [مستندات](#مستندات) · [نسخه‌های منتشرشده](https://github.com/hazhanhasani/obs-/releases) · [گزارش مشکل](https://github.com/hazhanhasani/obs-/issues)
 
 </div>
 
@@ -24,7 +24,7 @@
 
 هدف پروژه پخش پایدار، کنترل دقیق و استفادهٔ بهینه از منابع سرور است؛ بدون وابستگی به سرویس پولی جدید.
 
-> **وضعیت نسخه:** ۰٫۱۰٫۰ آلفا، مناسب نصب و ارزیابی آزمایشی. آزمون‌های خودکار و شبکهٔ ایزوله جایگزین آزمون روی VPS واقعی نیستند. نسخهٔ پایدار یا ظرفیت مشخص برای تعداد بیننده تضمین نمی‌شود.
+> **وضعیت نسخه:** ۰٫۱۰٫۱ آلفا، مناسب نصب و ارزیابی آزمایشی. آزمون‌های خودکار و شبکهٔ ایزوله جایگزین آزمون روی VPS واقعی نیستند. نسخهٔ پایدار یا ظرفیت مشخص برای تعداد بیننده تضمین نمی‌شود.
 
 ## امکانات
 
@@ -158,6 +158,21 @@ docker compose ps
 ```
 
 <div dir="rtl">
+
+### دریافت نسخه‌های بعدی از VPS
+
+انتشارهای آلفای تأییدشده در [GitHub Releases](https://github.com/hazhanhasani/obs-/releases) همراه با نصب‌کننده، commit دقیق و SHA256 قرار می‌گیرند. برای دریافت آلفا، هنگام نصب یا ارتقا گزینهٔ `--updates alpha` را اضافه کنید. بررسی دستی بدون تغییر سرور:
+
+</div>
+
+```bash
+cd /opt/streamcore
+sudo bash scripts/update-release.sh --check
+```
+
+<div dir="rtl">
+
+کانال پایدار پیش‌فرض باقی می‌ماند؛ نسخهٔ آزمایشی به‌جای Stable منتشر یا نصب نمی‌شود. [راهنمای به‌روزرسانی](docs/AUTO_UPDATES.md).
 
 ## معماری و امنیت
 

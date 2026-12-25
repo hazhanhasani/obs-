@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1-alpha — validated VPS-downloadable releases
+- Automated release publication for versioned alpha commits on main after full CI; exact tag, pinned installer, REVISION and SHA256SUMS assets. Stable tags remain separate.
+- Explicit opt-in alpha channel, numeric release selection, matching prerelease metadata and main ancestry; stable default preserved.
+- Recheck active/imminent broadcasts before rollout, preserve optional ingress overlay, no production deployment or zero-downtime claim.
+
 ## 0.10.0-alpha — VPS evaluation snapshot
 - Persian public README and deployment guide; eight-step terminal installer with true progress, elapsed times, no-op preview and exact commit pinning.
 - Existing-install upgrade checks, private SQLite/config backup, active/imminent broadcast guard and overlay protection.
