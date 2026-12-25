@@ -7,11 +7,11 @@
   <meta name="description" content="StreamCore server-side live streaming control center">
   <title>StreamCore | کنترل پخش زنده</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="/assets/styles.css?v=0.9.6">
+  <link rel="stylesheet" href="/assets/styles.css?v=0.10.2-login1">
   <link rel="stylesheet" href="/assets/scene-editor.css?v=0.9.4">
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.6.15/dist/hls.min.js" defer></script>
   <script src="/assets/program-meter.js?v=1" defer></script>
-  <script src="/assets/app.js?v=0.9.6" defer></script>
+  <script src="/assets/app.js?v=0.10.2-login1" defer></script>
   <script src="/assets/scene-transform.js?v=0.9.1" defer></script>
   <script src="/assets/scene-editor.js?v=0.9.4" defer></script>
 </head>
@@ -26,7 +26,7 @@
       <div class="login-input"><i class="bi bi-person-lock"></i><input id="username" type="text" name="username" autocomplete="username" maxlength="32" minlength="3" required placeholder="نام کاربری مدیر" dir="ltr"></div>
       <label for="password">رمز ورود مدیریت</label>
       <div class="login-input"><i class="bi bi-shield-lock"></i><input id="password" type="password" name="password" autocomplete="current-password" minlength="12" required placeholder="رمز عبور پنل"></div>
-      <button class="primary wide" id="login-submit" type="submit">ورود به داشبورد <i class="bi bi-arrow-left"></i></button>
+      <button class="primary wide" id="login-submit" type="submit"><span id="login-submit-label">ورود به داشبورد</span> <i class="bi bi-arrow-left"></i></button>
       <p id="login-error" class="form-error" aria-live="polite"></p>
     </form>
     <small>پخش ویدئو روی VPS ادامه پیدا می‌کند؛ نیازی به روشن بودن کامپیوتر نیست.</small>
@@ -48,7 +48,7 @@
     </nav>
     <div class="sidebar-footer">
       <div class="small-online"><span class="dot green"></span> سرویس مستقل روی VPS</div>
-      <small>نسخه آزمایشی v0.10.1</small>
+      <small>نسخه آزمایشی v0.10.2</small>
     </div>
   </aside>
 
@@ -480,7 +480,15 @@
   <div class="panel-heading"><h3><i class="bi bi-activity"></i> سلامت پردازش کانال‌ها</h3><span class="caption-mini">بروزرسانی هر ۵ ثانیه</span></div>
   <div class="table-wrap"><table class="encoder-table"><thead><tr><th>کانال</th><th>وضعیت</th><th>FPS</th><th>Speed</th><th>CPU</th><th>RAM</th><th>آخرین گزارش</th></tr></thead><tbody id="encoder-detail"></tbody></table></div>
   <p class="encoder-disclaimer">این داده‌ها مربوط به پردازش‌های FFmpeg هستند. وضعیت «سالم» تنها به معنای دریافت مرتب آمار Encode است؛ وضعیت انتشار در پلتفرم‌های مقصد جداگانه بررسی می‌شود. درصد CPU هر فرآیند بر اساس یک هسته محاسبه می‌شود و ممکن است بیشتر از ۱۰۰٪ باشد.</p>
-</section></section>
+</section>
+<section class="panel event-panel" aria-label="تاریخچهٔ رویدادها">
+  <div class="panel-heading event-header"><div><p class="eyebrow">LOCAL ACTIVITY</p><h3><i class="bi bi-clock-history"></i> تاریخچهٔ رویدادها</h3></div><button id="events-refresh" class="mini-action" type="button">آخرین رویدادها</button></div>
+  <p class="system-text">تاریخچهٔ محدودِ فرمان‌های پذیرفته‌شده، تغییرات زمان‌بندی و ورود. نشانی شبکه، نام کاربر، شناسهٔ کانال و کلیدها ذخیره نمی‌شوند. تلاش ناموفق ورود نمونه‌گیری می‌شود.</p>
+  <p id="events-status" class="caption-mini" role="status">برای مشاهده، آخرین رویدادها را دریافت کنید.</p>
+  <div class="table-wrap"><table class="event-table"><thead><tr><th>زمان دستگاه شما</th><th>رویداد</th></tr></thead><tbody id="events-list"></tbody></table></div>
+  <button id="events-older" class="mini-action" type="button" disabled>رویدادهای قدیمی‌تر</button>
+</section>
+</section>
     </main>
   </div>
 </div>

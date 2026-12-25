@@ -18,13 +18,22 @@ async function api(path, opts={}){
 }
 function clearViewerLink(){clearTimeout(clearViewerLink.timer);$("viewer-link").value="";$("viewer-secret").hidden=true;}
 function clearIngestKey(){clearTimeout(clearIngestKey.timer);$("ingest-key").value="";$("ingest-secret").hidden=true;}
-function showLogin(){clearIngestKey();clearViewerLink();clearTimeout(state.timer);state.timer=null;state.csrf=null;state.sourceDraft=null;state.overview=null;$("app").hidden=true;$("login-page").hidden=false;stopPlayer();}
+function showLogin(){resetEvents();clearIngestKey();clearViewerLink();clearTimeout(state.timer);state.timer=null;state.csrf=null;state.sourceDraft=null;state.overview=null;$("app").hidden=true;$("login-page").hidden=false;stopPlayer();}
 async function bootstrap(){
   try{const s=await api("/session");if(!s.authenticated){showLogin();return;}state.csrf=s.csrf;$("app").hidden=false;$("login-page").hidden=true;await refresh(true);scheduleRefresh();}catch(e){showLogin();}
 }
-async function login(event){event.preventDefault();$("login-error").textContent="";$("login-submit").disabled=true;
-  try{const result=await api("/login",{method:"POST",body:JSON.stringify({username:$("username").value.trim(),password:$("password").value})});state.csrf=result.csrf;$("password").value="";await bootstrap();}
-  catch(e){$("login-error").textContent=e.message;}finally{$("login-submit").disabled=false;}
+async function login(event){
+  event.preventDefault();
+  const button=$("login-submit"),label=$("login-submit-label"),form=$("login-form");
+  if(button.disabled)return;
+  $("login-error").textContent="";
+  button.disabled=true;form.setAttribute("aria-busy","true");label.textContent="در حال ورود…";
+  try{
+    const result=await api("/login",{method:"POST",body:JSON.stringify({username:$("username").value.trim(),password:$("password").value})});
+    state.csrf=result.csrf;$("password").value="";
+    await bootstrap();
+  }catch(e){$("login-error").textContent=e.message;}
+  finally{button.disabled=false;form.setAttribute("aria-busy","false");label.textContent="ورود به داشبورد";}
 }
 function currentChannel(){return state.overview?.channels.find(c=>c.id===state.channel) || state.overview?.channels[0];}
 function renderSource(selected,media){
@@ -393,7 +402,61 @@ function onVisibilityChange(){
   }
   if(state.csrf)refresh().catch(e=>console.error(e)).finally(scheduleRefresh);
 }
+const EVENT_LABELS = Object.freeze({
+  "auth.success":"ورود موفق", "auth.failure":"نمونه تلاش ناموفق یا محدودشدهٔ ورود", "auth.logout":"خروج از نشست",
+  "channel.create":"ایجاد کانال", "channel.delete":"حذف کانال", "channel.configure":"ذخیرهٔ منبع پخش",
+  "channel.start":"پذیرش فرمان شروع پخش", "channel.stop":"پذیرش فرمان توقف پخش",
+  "schedule.save":"ذخیرهٔ زمان‌بندی", "schedule.cancel":"لغو زمان‌بندی", "schedule.start":"شروع بازهٔ زمان‌بندی",
+  "schedule.stop":"پایان بازهٔ زمان‌بندی", "schedule.missed":"رد شدن بازهٔ ازدست‌رفته",
+  "schedule.invalid":"لغو زمان‌بندی نامعتبر",
+  "scene.apply":"اعمال صحنه", "scene.library.save":"ذخیرهٔ صحنه در کتابخانه", "scene.library.delete":"حذف صحنه از کتابخانه",
+  "viewer.configure":"تغییر دسترسی پخش", "viewer.invite.create":"ایجاد دعوت‌نامه", "viewer.invite.revoke":"لغو دعوت‌نامه",
+  "ingest.rotate":"تولید کلید ورودی", "ingest.revoke":"لغو کلید ورودی",
+  "recording.start":"پذیرش فرمان ضبط", "recording.stop":"پذیرش فرمان توقف ضبط", "recording.delete":"حذف ضبط",
+  "replay.start":"فعال‌سازی بافر بازپخش", "replay.stop":"توقف بافر بازپخش", "replay.save":"ذخیرهٔ بازپخش",
+  "media.upload":"بارگذاری رسانه", "media.delete":"حذف رسانه",
+  "destination.create":"ایجاد مقصد پخش", "destination.configure":"ویرایش مقصد پخش", "destination.delete":"حذف مقصد پخش"
+});
+let eventEpoch=0,eventBefore=null;
+function resetEvents(){
+  eventEpoch++;eventBefore=null;
+  $("events-list").replaceChildren();
+  $("events-older").disabled=true;
+  $("events-refresh").disabled=false;
+  $("events-status").textContent="برای مشاهده، آخرین رویدادها را دریافت کنید.";
+}
+async function loadEventLog(older=false){
+  if(state.page!=="system"||!state.csrf||older&&!eventBefore)return;
+  const epoch=++eventEpoch,session=state.csrf;
+  const cursor=older?eventBefore:null;
+  $("events-refresh").disabled=true;$("events-older").disabled=true;
+  $("events-status").textContent="در حال دریافت…";
+  try{
+    const data=await api("/events?limit=100"+(cursor?"&before="+encodeURIComponent(cursor):""));
+    if(epoch!==eventEpoch||state.csrf!==session||state.page!=="system")return;
+    $("events-list").replaceChildren();
+    for(const row of data.events||[]){
+      const tr=document.createElement("tr"),timeCell=document.createElement("td"),label=document.createElement("td");
+      timeCell.textContent=new Date(row.timestamp*1000).toLocaleString("fa-IR");
+      label.textContent=Object.hasOwn(EVENT_LABELS,row.code)?EVENT_LABELS[row.code]:"رویداد";
+      tr.append(timeCell,label);$("events-list").append(tr);
+    }
+    eventBefore=Number.isSafeInteger(data.next_before)?data.next_before:null;
+    $("events-status").textContent=data.events?.length
+      ? fa(data.events.length)+" رویداد · حداکثر "+fa(data.max_rows)+" رویداد / "+fa(data.retention_days)+" روز"
+      : "رویدادی برای نمایش وجود ندارد.";
+  }catch(_){
+    if(epoch!==eventEpoch||state.csrf!==session||state.page!=="system")return;
+    $("events-status").textContent="دریافت تاریخچه ممکن نشد. دوباره تلاش کنید.";
+  }finally{
+    if(epoch===eventEpoch&&state.csrf===session&&state.page==="system"){
+      $("events-refresh").disabled=false;$("events-older").disabled=!eventBefore;
+    }
+  }
+}
+
 function page(pageName){clearIngestKey();clearViewerLink();
+  if(state.page==="system"&&pageName!=="system")resetEvents();
   if(pageName!=="dashboard" && state.playerKey!==null)stopPlayer();
   state.page=pageName;
   document.querySelectorAll("[data-view]").forEach(el=>el.hidden=el.dataset.view!==pageName);
@@ -403,12 +466,15 @@ function page(pageName){clearIngestKey();clearViewerLink();
   if(pageName==="dashboard" && state.overview)render();
   if(pageName==="scene")window.StreamCoreScene?.open(state.channel);
   if(pageName==="recordings"&&state.overview)renderRecordingLibrary(state.overview.recording);
+  if(pageName==="system")loadEventLog();
 }
 async function action(path,opts){try{await api(path,opts);await refresh(true);return true;}catch(e){toast(e.message);return false;}}
 function json(data){return JSON.stringify(data);}
 async function selectMedia(name){if(!name)return;const ok=await action("/channels/"+state.channel+"/configure",{method:"POST",body:json({mode:"file",file:name})});if(ok){state.sourceDraft=null;toast("منبع ذخیره شد؛ برای اجرا شروع پخش را بزنید.");page("dashboard");}}
 function setup(){
   window.StreamCoreMeter?.setup();
+  $("events-refresh").addEventListener("click",()=>loadEventLog());
+  $("events-older").addEventListener("click",()=>loadEventLog(true));
   $("login-form").addEventListener("submit",login);
   $("logout").addEventListener("click",async()=>{try{await api("/logout",{method:"POST"});}finally{showLogin();}});
   document.querySelectorAll("[data-page]").forEach(el=>el.addEventListener("click",()=>page(el.dataset.page)));

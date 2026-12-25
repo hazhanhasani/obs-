@@ -20,19 +20,20 @@ def test_legacy_migration_and_weekly_transitions():
     scheduler.save_weekly(db,"test",[0,2],"09:00","Asia/Tehran",30,now)
     start=utc("2027-01-04T05:30:00")
     assert scheduler.get(db,"test")["start_at"]==start
-    scheduler.tick(db,start-1)
+    assert scheduler.tick(db,start-1)==[]
     assert db.execute("SELECT desired FROM channels").fetchone()[0]==0
-    scheduler.tick(db,start); scheduler.tick(db,start+2)
+    assert scheduler.tick(db,start)==["schedule.start"]
+    assert scheduler.tick(db,start+2)==[]
     assert db.execute("SELECT desired FROM channels").fetchone()[0]==1
-    scheduler.tick(db,start+1800)
+    assert scheduler.tick(db,start+1800)==["schedule.stop"]
     assert db.execute("SELECT desired FROM channels").fetchone()[0]==0
     next_start=utc("2027-01-06T05:30:00")
     assert scheduler.get(db,"test")["start_at"]==next_start
-    scheduler.tick(db,next_start+31)
+    assert scheduler.tick(db,next_start+31)==["schedule.missed"]
     assert db.execute("SELECT desired FROM channels").fetchone()[0]==0
     assert scheduler.get(db,"test")["start_at"]==utc("2027-01-11T05:30:00")
     scheduler.cancel(db,"test")
-    scheduler.tick(db,utc("2027-01-11T05:30:00"))
+    assert scheduler.tick(db,utc("2027-01-11T05:30:00"))==[]
     assert db.execute("SELECT desired FROM channels").fetchone()[0]==0
     scheduler.save(db,"test",now+100,now+200,now)
     assert "weekly" not in scheduler.get(db,"test")

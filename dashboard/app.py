@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 import psutil
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -32,6 +32,7 @@ import scheduler
 import recordings
 import ingest
 import viewer
+import event_log
 from PIL import Image, UnidentifiedImageError
 
 ROOT = Path(__file__).resolve().parent
@@ -67,6 +68,8 @@ def connect():
     db.execute("PRAGMA busy_timeout=15000")
     return db
 
+audit_events = event_log.EventLog(connect)
+
 def init_db():
     with connect() as db:
         db.execute("""CREATE TABLE IF NOT EXISTS channels (
@@ -82,6 +85,7 @@ def init_db():
         scheduler.init(db)
         ingest.init(db)
         viewer.init(db)
+        event_log.init(db)
         db.execute("INSERT OR IGNORE INTO channels(id,name,created) VALUES('main','کانال اصلی',?)", (int(time.time()),))
 
 class ChannelNew(BaseModel):
@@ -202,8 +206,10 @@ class Controller:
     def reconcile(self):
         with self.lock:
             with connect() as db:
-                scheduler.tick(db, int(time.time()))
+                schedule_events = scheduler.tick(db, int(time.time()))
                 rows = [dict(x) for x in db.execute("SELECT * FROM channels")]
+            for code in schedule_events:
+                audit_events.record(code)
             ready_inputs = ingest_manager.reconcile()
             for row in rows:
                 if row["mode"]=="ingest":
@@ -334,6 +340,12 @@ app.mount("/assets", StaticFiles(directory=ROOT / "static"), name="assets")
 @app.middleware("http")
 async def security_headers(request, call_next):
     response = await call_next(request)
+    # Only matched templates + fixed outcome codes. No body, literal URL,
+    # channel identifier or request headers are passed to the audit store.
+    route=getattr(request.scope.get("route"),"path",None)
+    code=event_log.classify(request.method,route,response.status_code,request.path_params)
+    if code:
+        await asyncio.to_thread(audit_events.record,code)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Frame-Options"] = "DENY"
@@ -361,6 +373,15 @@ def index():
 @app.get("/health")
 def health():
     return {"ok": True}
+
+@app.get("/api/events")
+def list_events(request: Request, before: int | None = Query(default=None,ge=1,le=2**63-1),
+                limit: int = Query(default=100,ge=1,le=100)):
+    authorize(request)
+    try:
+        return audit_events.read(before,limit)
+    except (sqlite3.Error,OSError):
+        raise HTTPException(status_code=503,detail="گزارش رویدادها موقتاً در دسترس نیست.")
 
 @app.get("/api/session")
 def session(request: Request):
