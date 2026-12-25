@@ -10,7 +10,9 @@
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04%2B-E95420?style=flat-square&logo=ubuntu&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
 
-[نصب و راه‌اندازی](#نصب-و-راه‌اندازی) · [امکانات](#امکانات) · [مستندات](#مستندات) · [نسخه‌های منتشرشده](https://github.com/hazhanhasani/obs-/releases) · [گزارش مشکل](https://github.com/hazhanhasani/obs-/issues)
+[🚀 نصب اصلی روی سرور](#نصب-اصلی-روی-سرور-ubuntu) · [امکانات](#امکانات) · [مستندات](#مستندات) · [نسخه‌های منتشرشده](https://github.com/hazhanhasani/obs-/releases) · [گزارش مشکل](https://github.com/hazhanhasani/obs-/issues)
+
+**[⬇️ دانلود مستقیم نصب‌کنندهٔ اصلی Ubuntu](https://raw.githubusercontent.com/hazhanhasani/obs-/main/install.sh)**
 
 </div>
 
@@ -67,6 +69,22 @@
 
 ## نصب و راه‌اندازی
 
+### نصب اصلی روی سرور Ubuntu
+
+**دستور اصلی نصب:** پس از آماده‌کردن DNS و بررسی [کد نصب‌کننده](install.sh)، در ترمینال SSH سرور این فرمان را اجرا کنید. این فرمان واقعاً نصب را شروع می‌کند و پیش‌نمایش نیست.
+
+</div>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/hazhanhasani/obs-/main/install.sh -o streamcore-install.sh && sudo bash streamcore-install.sh
+```
+
+<div dir="rtl">
+
+[دانلود مستقیم فایل نصب اصلی](https://raw.githubusercontent.com/hazhanhasani/obs-/main/install.sh) · [دریافت نسخهٔ ثابت منتشرشده](https://github.com/hazhanhasani/obs-/releases)
+
+دامنه را در ترمینال وارد کنید. نصب‌کننده هشت مرحلهٔ واقعی را اجرا و پس از موفقیت، نشانی پنل و اطلاعات ورود خصوصی را نمایش می‌دهد. برای دریافت نسخه‌های آزمایشی آینده، هنگام اجرای نصب‌کننده گزینهٔ `--updates alpha` را اضافه کنید. آخرین کد main آزمایشی است؛ برای نسخهٔ مشخص و قابل تکرار از فایل و REVISION همان انتشار استفاده کنید.
+
 ### پیش‌نیازها
 
 - VPS با Ubuntu 22.04 یا جدیدتر، systemd و دسترسی مدیریتی؛ Docker در صورت نیاز نصب می‌شود.
@@ -74,39 +92,24 @@
 - پورت‌های عمومی TCP 80 و 443 آزاد باشند. برای HTTP/3، UDP 443 اختیاری است.
 - برای ارزیابی اولیه حداقل پیشنهادی ۲ هستهٔ vCPU و ۲ گیگابایت RAM؛ ترکیب صحنه، چند پخش و تعداد بینندگان منابع بیشتری نیاز دارند.
 
-### نصب‌کنندهٔ تعاملی
+### گزینه‌های نصب
 
-نصب‌کننده در ترمینال Ubuntu، هشت مرحلهٔ واقعی را با وضعیت، زمان هر مرحله و نتیجهٔ سرویس‌ها نمایش می‌دهد. برای دیدن ظاهر آن بدون نصب یا تغییر سرور:
-
-</div>
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/hazhanhasani/obs-/main/install.sh -o streamcore-install.sh
-bash streamcore-install.sh --preview
-```
-
-<div dir="rtl">
-
-پس از بررسی [کد نصب‌کننده](install.sh)، نصب را از طریق SSH آغاز کنید. دامنه را به‌صورت تعاملی وارد کنید یا از گزینهٔ `--domain` استفاده کنید:
+در صورت نیاز، می‌توانید دامنه را از قبل مشخص کنید یا commit دقیق یک نسخهٔ تأییدشده را پین کنید:
 
 </div>
 
 ```bash
-sudo bash streamcore-install.sh
-# یا:
 sudo bash streamcore-install.sh --domain stream.example.com
 ```
 
 <div dir="rtl">
 
-برای نصب یک نسخهٔ دقیق و بررسی‌شده، فایل را از همان commit دانلود کنید و شناسهٔ کامل همان commit را با `--ref` بدهید:
+برای نسخهٔ دقیق، فایل نصب و شناسهٔ REVISION را از [صفحهٔ انتشارها](https://github.com/hazhanhasani/obs-/releases) دریافت کنید و در همان پوشه اجرا کنید:
 
 </div>
 
 ```bash
-REF=YOUR_VERIFIED_40_CHARACTER_COMMIT
-curl -fsSL "https://raw.githubusercontent.com/hazhanhasani/obs-/$REF/install.sh" -o streamcore-install.sh
-sudo bash streamcore-install.sh --ref "$REF"
+sha256sum -c SHA256SUMS && sudo bash streamcore-install.sh --ref "$(cat REVISION)"
 ```
 
 <div dir="rtl">
@@ -122,6 +125,17 @@ https://stream.example.com/live/main/index.m3u8
 ```
 
 <div dir="rtl">
+
+<details>
+<summary>مشاهدهٔ پیش‌نمایش اختیاری نصب (بدون تغییر سرور)</summary>
+
+```bash
+bash streamcore-install.sh --preview
+```
+
+این گزینه فقط ظاهر مراحل نصب را نشان می‌دهد و جایگزین دستور اصلی بالا نیست.
+
+</details>
 
 ### ارتقای نصب موجود
 
