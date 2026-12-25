@@ -207,3 +207,6 @@
   .scene-library-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .scene-library-buttons button{font-size:11px;white-space:normal;line-height:1.4;padding:10px 6px}
 }
+.audio-toggle{display:flex;align-items:center;gap:8px;line-height:1.6;font-size:12px;padding:8px 0}
+.audio-toggle input{width:18px;height:18px;accent-color:var(--orange);flex:0 0 auto}
+#scene-audio-layer-controls{min-width:0}

@@ -7,7 +7,7 @@
 | --- | --- | --- |
 | Scene collections, switching | single persisted scene per channel; local draft | named editable scene library and explicit preview-to-program action implemented locally; later continuous seamless switching |
 | Sources | local H264 files, image, text, test source | playlists, solid color, authenticated network ingest, optional browser-based sources (resource budgets) |
-| Audio | main video audio or silence | gain/mute, meters, independent input routing, level filters |
+| Audio | main video audio or silence | gain/mute, base and opt-in video routing and limiter implemented locally; live meters and additional input types remain |
 | Transform/layout | normalized 8 handles, alignment, snap, lock, visibility, undo | rotation, crop, groups, multi-select, source duplication |
 | Filters/transitions | limited motion effects | color/opacity/keying; validated cut/fade; no false claim of zero interruption |
 | Output | RTMP/RTMPS fanout, HLS viewer | recording/replay buffer, stream presets, health, SRT if justified; no redundant transcodes |

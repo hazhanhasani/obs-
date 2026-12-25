@@ -8,6 +8,7 @@
   let api,overview,page,toast,appState;
   let channel=null,baseFile=null,layers=[],textLayers=[],selected=null,dirty=false,drag=null;
   let canvasPreset="landscape";
+  let audioBaseEnabled=true,audioBaseGainDb=0;
   let pendingRender=false, saving=false, lastResize=null;
   let draftVersion=0, actualPreviewUrl=null, previewRendering=false;
   let media=[],loadSequence=0;
@@ -25,7 +26,7 @@
     '" title="Resize '+corner+'" tabindex="-1" aria-hidden="true"></button>').join("");
   const orderedLayers=()=>[...layers,...textLayers].map((item,index)=>({item,index}))
     .sort((a,b)=>(a.item.z_index??a.index)-(b.item.z_index??b.index)).map(entry=>entry.item);
-  const snapshot=()=>JSON.parse(JSON.stringify({baseFile,canvasPreset,layers,textLayers,selected}));
+  const snapshot=()=>JSON.parse(JSON.stringify({baseFile,canvasPreset,layers,textLayers,selected,audioBaseEnabled,audioBaseGainDb}));
   function updateHistory(){
     $("scene-undo").disabled=!!drag||!history.canUndo;
     $("scene-redo").disabled=!!drag||!history.canRedo;
@@ -33,6 +34,8 @@
   function checkpoint(before,group=null){history.record(before,snapshot(),group);updateHistory();}
   function restoreSnapshot(value){
     ({baseFile,canvasPreset,layers,textLayers,selected}=value);
+    audioBaseEnabled=value.audioBaseEnabled!==false;audioBaseGainDb=Number(value.audioBaseGainDb)||0;
+    renderBaseAudio();
     if(selected&&!getLayer(selected))selected=null;
     applyCanvas();fillChoices();preview();recordGeometry();
   }
@@ -100,7 +103,8 @@
   const getLayer=(id)=>layers.find(l=>l.layer_id===id)||textLayers.find(l=>l.layer_id===id);
   const isText=(l)=>!!l&&typeof l.text==="string";
   const normalize=(l)=>({...l,locked:!!l.locked,visible:l.visible!==false&&l.visible!==0,effect:l.effect||"none",start_sec:Number(l.start_sec)||0,
-    duration_sec:Number(l.duration_sec)||0,repeat_sec:Number(l.repeat_sec)||0});
+    duration_sec:Number(l.duration_sec)||0,repeat_sec:Number(l.repeat_sec)||0,
+    ...(typeof l.text!=="string"?{audio_enabled:!!l.audio_enabled,audio_gain_db:Number(l.audio_gain_db)||0}:{})});
   const poster=(name)=>{const m=byFile(name);return m?"/api/media/poster/"+m.id:"";};
   const fileName=(name)=>byFile(name)?.name||"Unknown file";
   function invalidateActualPreview(){
@@ -191,6 +195,27 @@
     renderProperties();updateHandles();updateHistory();
     $("scene-counter").textContent=layers.length+" رسانه · "+textLayers.length+" متن";
   }
+  function renderBaseAudio(){
+    if(!$("scene-audio-base-enabled"))return;
+    $("scene-audio-base-enabled").checked=audioBaseEnabled;
+    $("scene-audio-base-gain").value=audioBaseGainDb;
+  }
+  function baseAudioChanged(){
+    if(!channel||drag)return;
+    const before=snapshot();
+    audioBaseEnabled=$("scene-audio-base-enabled").checked;
+    audioBaseGainDb=clamp(Number($("scene-audio-base-gain").value)||0,-60,12);
+    renderBaseAudio();checkpoint(before);markDirty();
+  }
+  function layerAudioChanged(){
+    if(drag)return;
+    const item=getLayer(selected);
+    if(!item||item.locked||isText(item)||byFile(item.media_file)?.kind!=="video")return;
+    const before=snapshot();
+    item.audio_enabled=$("scene-audio-layer-enabled").checked&&!item.start_sec&&!item.duration_sec&&!item.repeat_sec;
+    item.audio_gain_db=clamp(Number($("scene-audio-layer-gain").value)||0,-60,12);
+    renderProperties();checkpoint(before);markDirty();
+  }
   function renderProperties(){
     const item=getLayer(selected),textItem=isText(item);
     $("scene-properties-empty").hidden=!!item;
@@ -204,6 +229,14 @@
     for(const n of ["start","duration","repeat"])$("scene-"+n).value=Number(item[n+"_sec"])||0;
     $("scene-fit-container").hidden=textItem;
     $("scene-text-properties").hidden=!textItem;
+    const videoLayer=!textItem&&byFile(item.media_file)?.kind==="video";
+    $("scene-audio-layer-controls").hidden=!videoLayer;
+    if(videoLayer){
+      const timed=!!(item.start_sec||item.duration_sec||item.repeat_sec);
+      $("scene-audio-layer-enabled").disabled=!!item.locked||timed;
+      $("scene-audio-layer-enabled").checked=!!item.audio_enabled&&!timed;
+      $("scene-audio-layer-gain").value=Number(item.audio_gain_db)||0;
+    }
     if(textItem){
       const textarea=$("scene-text-input");
       // Do not reset the caret while typing Persian/English in the middle.
@@ -272,6 +305,7 @@
         if(version!==draftVersion||drag||saving){libraryStatus("چیدمان تغییر کرده است؛ بارگذاری را دوباره اجرا کنید.");return;}
         const before=snapshot(),scene=data.scene;
         restoreSnapshot({baseFile:scene.base_file,canvasPreset:scene.canvas_preset,
+          audioBaseEnabled:scene.audio_base_enabled,audioBaseGainDb:scene.audio_base_gain_db,
           layers:(scene.layers||[]).map(normalize),textLayers:(scene.text_layers||[]).map(normalize),selected:null});
         checkpoint(before);markDirty();libraryStatus("صحنه در پیش‌نمایش بارگذاری شد. پخش زنده تغییری نکرد.");
         return;
@@ -283,7 +317,7 @@
         libraryStatus("صحنهٔ ذخیره‌شده حذف شد.");return;
       }
       const payload={name:$("scene-library-name").value.trim(),scene:{
-        base_file:baseFile||null,canvas_preset:canvasPreset,layers,text_layers:textLayers}};
+        base_file:baseFile||null,canvas_preset:canvasPreset,layers,text_layers:textLayers,audio_base_enabled:audioBaseEnabled,audio_base_gain_db:audioBaseGainDb}};
       const item=await api(libraryPath(operation==="update"?selectedId:""),{
         method:operation==="update"?"PUT":"POST",body:JSON.stringify(payload)});
       if(epoch!==libraryEpoch)return;
@@ -313,6 +347,7 @@
         ?"این صحنه روی کانال انتخاب‌شده ذخیره شده است. برای مشاهده تصویر واقعی FFmpeg روی «رندر خروجی» بزنید."
         :"این کانال هنوز روی حالت پخش صحنه نیست. بعد از ذخیره و اعمال صحنه، منبع آن به Scene تغییر می‌کند.";
       baseFile=scene.base_file;
+      audioBaseEnabled=scene.audio_base_enabled!==false;audioBaseGainDb=Number(scene.audio_base_gain_db)||0;renderBaseAudio();
       canvasPreset=Object.prototype.hasOwnProperty.call(outputDimensions,scene.canvas_preset)
         ?scene.canvas_preset:"landscape";
       applyCanvas();
@@ -398,7 +433,12 @@
       item.background=$("scene-text-background").value;
       item.align=$("scene-text-align").value;
       item.outline=clamp(Number($("scene-text-outline").value)||0,0,5);
-    }else item.fit=$("scene-fit").value;
+    }else{
+      item.fit=$("scene-fit").value;
+      if(item.audio_enabled&&(item.start_sec||item.duration_sec||item.repeat_sec)){
+        item.audio_enabled=false;toast("صدا برای لایه زمان‌بندی‌شده غیرفعال شد.");
+      }
+    }
     checkpoint(before,event?.type==="input"?"text:"+selected:null);markDirty();preview();
   }
   // Do not reconstruct the layer DOM while a pointer is active: replacing the
@@ -505,7 +545,7 @@
         headers:{"Accept":"image/jpeg","Content-Type":"application/json",
           "X-CSRF-Token":appState?.csrf||""},
         credentials:"same-origin",
-        body:JSON.stringify({base_file:baseFile||null,canvas_preset:canvasPreset,layers,text_layers:textLayers})
+        body:JSON.stringify({base_file:baseFile||null,canvas_preset:canvasPreset,layers,text_layers:textLayers,audio_base_enabled:audioBaseEnabled,audio_base_gain_db:audioBaseGainDb})
       });
       if(!response.ok){
         let message="رندر واقعی ناموفق بود (HTTP "+response.status+").";
@@ -537,7 +577,7 @@
     if(drag || saving){toast("ابتدا حرکت انگشت را تمام کنید.");return;}
     saving=true;
     const version=draftVersion;
-    const payload=JSON.parse(JSON.stringify({base_file:baseFile||null,canvas_preset:canvasPreset,layers,text_layers:textLayers}));
+    const payload=JSON.parse(JSON.stringify({base_file:baseFile||null,canvas_preset:canvasPreset,layers,text_layers:textLayers,audio_base_enabled:audioBaseEnabled,audio_base_gain_db:audioBaseGainDb}));
     const button=$("scene-save");
     button.disabled=true;button.textContent="در حال ذخیره و اعمال...";
     try{
@@ -549,7 +589,7 @@
       const matches=(local,stored)=>Array.isArray(stored) && local.length===stored.length
         && local.every((l,index)=>Object.keys(l).filter(k=>k!=="layer_order")
           .every(k=>String(l[k])===String(stored[index][k])));
-      if(!remote || remote.canvas_preset!==payload.canvas_preset || !matches(payload.layers,remote.layers) || !matches(payload.text_layers,remote.text_layers)){
+      if(!remote || remote.canvas_preset!==payload.canvas_preset || remote.audio_base_enabled!==payload.audio_base_enabled || Number(remote.audio_base_gain_db)!==payload.audio_base_gain_db || !matches(payload.layers,remote.layers) || !matches(payload.text_layers,remote.text_layers)){
         throw new Error("سرور اندازه لایه را مطابق درخواست ذخیره نکرد؛ وضعیت را دوباره بررسی کنید.");
       }
       if(version===draftVersion)resetDirty();
@@ -818,6 +858,8 @@
   function init(deps){
     api=deps.api;toast=deps.toast;page=deps.page;appState=deps.state;
     $("scene-channel").addEventListener("change",e=>open(e.target.value));
+    for(const id of ["scene-audio-base-enabled","scene-audio-base-gain"])$(id)?.addEventListener("change",baseAudioChanged);
+    for(const id of ["scene-audio-layer-enabled","scene-audio-layer-gain"])$(id)?.addEventListener("change",layerAudioChanged);
     if($("scene-library")){
       $("scene-library").addEventListener("toggle",()=>{if($("scene-library").open)fetchLibrary();});
       $("scene-library-select").addEventListener("change",e=>{

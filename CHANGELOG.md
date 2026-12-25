@@ -6,6 +6,9 @@ This project is still in alpha; stable release guarantees and migration automati
 
 ## [Unreleased]
 
+- Add bounded scene audio mixing, mute and per-video gain, retaining a single publishing encoder.
+- Add measured FFmpeg gain/mute tests and browser persistence coverage.
+
 - Add a bounded, named scene library per channel, with draft-only load, update, and removal.
 - Duplicate text and media layers with independent IDs, history and existing resource limits.
 
