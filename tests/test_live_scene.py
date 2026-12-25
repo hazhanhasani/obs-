@@ -114,3 +114,46 @@ def test_partial_cut_reports_program_failure_and_reaps(monkeypatch):
         assert p.closed.is_set() and p.failure=="ProgramOutputError" and not candidate.accepted
     finally:p.close()
     assert p.resource_pids()==() and orig.process.poll() is not None and candidate.renderer.process.poll() is not None
+
+
+def test_close_waits_for_asynchronous_retiring_renderer(monkeypatch):
+    """Deterministically pause an actual retiring FFmpeg before process kill.
+
+    LiveSceneProgram.close must not report completion while old FFmpeg is alive.
+    This is the race from release validation, independent of OS scheduling.
+    """
+    import shutil
+    import threading
+    import live_scene
+    from live_scene import LiveSceneProgram
+    if not shutil.which("ffmpeg"):pytest.skip("FFmpeg missing")
+    ff=["ffmpeg","-nostdin","-hide_banner","-loglevel","error"]
+    def source(color):
+        return ff+["-re","-f","lavfi","-i",f"color={color}:s=160x90:r=25","-f","lavfi","-i","anullsrc=r=48000:cl=stereo","-c:v","libx264","-threads","1","-preset","ultrafast","-tune","zerolatency","-pix_fmt","yuv420p","-g","50","-c:a","aac","-ac","2","-ar","48000","-f","flv","-flvflags","no_duration_filesize","-flush_packets","1","pipe:1"]
+    p=LiveSceneProgram(source("red"),ff+["-f","flv","-i","pipe:0","-map","0:v:0","-map","0:a:0","-c","copy","-f","null","-"])
+    original=p.active
+    entered=threading.Event();release=threading.Event();finished=threading.Event()
+    kill=live_scene._kill;errors=[];closer=None
+    def paused_kill(proc):
+        if proc is original.process:
+            entered.set()
+            if not release.wait(15):raise RuntimeError("test gate timed out")
+        return kill(proc)
+    monkeypatch.setattr(live_scene,"_kill",paused_kill)
+    def close():
+        try:p.close()
+        except BaseException as exc:errors.append(exc)
+        finally:finished.set()
+    try:
+        stage=p.prepare(source("blue"));p.activate(stage)
+        assert entered.wait(5)
+        assert original.process.poll() is None
+        closer=threading.Thread(target=close);closer.start()
+        assert not finished.wait(3), "close returned before retiring FFmpeg was reaped"
+    finally:
+        release.set()
+        if closer:closer.join(10)
+        p.close()
+    assert not errors and finished.is_set() and original.process.poll() is not None
+    assert p.active.process.poll() is not None and p.egress.poll() is not None
+    assert p.resource_pids()==()
