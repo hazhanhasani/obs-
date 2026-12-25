@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.8-alpha — verify RTMPS peer certificates
+- Explicitly enable TLS verification with the Debian CA bundle for RTMPS relays; FFmpeg 7.x otherwise defaults to verification disabled. Plain RTMP is unchanged.
+- Actual isolated TLS handshake tests on the Debian GnuTLS FFmpeg build reject untrusted certificates and wrong hostnames before RTMP bytes, and accept a trusted matching certificate. No insecure fallback.
+
 ## 0.10.7-alpha — local output bitrate diagnostics
 - Measure recent local FFmpeg muxed output rate from validated byte counters and monotonic elapsed time, without extra network traffic or decoding.
 - Clearly label that remote viewer playback is unverified; show unavailable for missing, reset or stale counters.

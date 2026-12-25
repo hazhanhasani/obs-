@@ -110,13 +110,18 @@ class DestinationSupervisor:
         # Key in a child argv is visible to privileged processes on the VPS.
         # Never expose ffmpeg argv, error output, or /proc to untrusted users.
         target = server + "/" + key.lstrip("/")
+        # FFmpeg 7.x defaults to no TLS peer verification. Debian's
+        # GnuTLS build validates both the CA chain and destination hostname.
+        # Keep these output-scoped options off plaintext RTMP and never
+        # fall back to an unverified connection after a certificate failure.
+        tls = ["-tls_verify", "1", "-ca_file", "/etc/ssl/certs/ca-certificates.crt"] if urlsplit(server).scheme == "rtmps" else []
         return [
             "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "quiet",
             "-nostats", "-stats_period", "2", "-progress", "pipe:1",
             "-rw_timeout", "15000000",
             "-i", "rtmp://mediamtx:1935/" + row["channel_id"],
             "-map", "0:v:0", "-map", "0:a?", "-c:v", "copy",
-            "-c:a", "copy", "-rw_timeout", "15000000", "-f", "flv", "-flvflags", "no_duration_filesize", target,
+            "-c:a", "copy", "-rw_timeout", "15000000", *tls, "-f", "flv", "-flvflags", "no_duration_filesize", target,
         ]
 
     def stop(self, destination_id):
