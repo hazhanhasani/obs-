@@ -39,6 +39,10 @@ if [[ "$MODE" == "--check" ]]; then
   say "Dry run: release available, no Git checkout, backup, or Docker action."
   exit 0
 fi
+# Keep release discovery frequent without fetching Git refs during a deferred
+# live broadcast. Check again before backup and immediately before rollout.
+source "$APP/scripts/update-safety.sh"
+can_update_now || exit 0
 git fetch --quiet --no-tags origin "refs/tags/$tag:refs/tags/$tag" ||
   stop "Could not fetch release tag."
 target="$(git rev-parse --verify "refs/tags/$tag^{commit}")"
@@ -58,7 +62,6 @@ fi
 release_version="$(git show "$target:VERSION" | tr -d '[:space:]')"
 [[ "$release_version" == "$tag" || "v$release_version" == "$tag" ]] ||
   stop "Tag and VERSION mismatch."
-source "$APP/scripts/update-safety.sh"
 can_update_now || exit 0
 old="$(git rev-parse HEAD)"
 # A release must advance the installation; never deploy a tag that rewinds

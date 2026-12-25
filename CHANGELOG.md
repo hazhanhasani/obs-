@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.6-alpha — lightweight deferred update checks
+- Discover new releases on the existing timer, then check active streams and imminent scheduling before fetching Git history.
+- Keep ancestry, pre-backup and pre-rollout safety checks intact; check-only behavior is unchanged.
+- Regression tests exercise active, scheduled, unavailable, invalid, idle and explicit live-update settings.
+
 ## 0.10.5-alpha — static scene input efficiency
 - Decode static image and text overlays once, repeating already-filtered pixels on the program timeline; movement, blinking and scheduled visibility remain live.
 - Preserve the existing looping path for per-frame alpha fades and all video/audio sources. No extra encoder, cache service or changes to scene geometry.
