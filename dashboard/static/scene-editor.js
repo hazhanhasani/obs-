@@ -7,7 +7,7 @@
   const safe=(x)=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   let api,overview,page,toast,appState;
   let channel=null,baseFile=null,layers=[],textLayers=[],selected=null,dirty=false,drag=null;
-  let canvasPreset="landscape",outputProfile="server";
+  let canvasPreset="landscape",outputProfile="server",groupIds=[];
   const validOutputProfile=(v)=>["server","balanced","economy"].includes(v)?v:"server";
   function renderOutputProfile(){$("scene-output-profile").value=outputProfile;}
   let audioBaseEnabled=true,audioBaseGainDb=0;
@@ -18,7 +18,7 @@
   let aspectLocked=false,snapping=false,editorZoom=1,panMode=false,pan=null;
   const history=new window.StreamCoreTransform.History(100);
   const fieldNames=["x","y","w","h","opacity"];
-  const {transform:transformFromGesture,hitTest,handleRects,snap,HANDLES,MIN_POSITION,MAX_POSITION,MIN_SIZE,MAX_SIZE}=window.StreamCoreTransform;
+  const {transform:transformFromGesture,hitTest,handleRects,snap,translateGroup,HANDLES,MIN_POSITION,MAX_POSITION,MIN_SIZE,MAX_SIZE}=window.StreamCoreTransform;
   const tenth=(v)=>Math.round(v*10)/10;
   // Native buttons matter: Chromium's finite-contact touch adjustment can
   // retarget decorative span grips to the nearby media role=button instead.
@@ -28,7 +28,7 @@
     '" title="Resize '+corner+'" tabindex="-1" aria-hidden="true"></button>').join("");
   const orderedLayers=()=>[...layers,...textLayers].map((item,index)=>({item,index}))
     .sort((a,b)=>(a.item.z_index??a.index)-(b.item.z_index??b.index)).map(entry=>entry.item);
-  const snapshot=()=>JSON.parse(JSON.stringify({baseFile,canvasPreset,layers,textLayers,selected,audioBaseEnabled,audioBaseGainDb,outputProfile}));
+  const snapshot=()=>JSON.parse(JSON.stringify({baseFile,canvasPreset,layers,textLayers,selected,groupIds,audioBaseEnabled,audioBaseGainDb,outputProfile}));
   function updateHistory(){
     $("scene-undo").disabled=!!drag||!history.canUndo;
     $("scene-redo").disabled=!!drag||!history.canRedo;
@@ -36,6 +36,7 @@
   function checkpoint(before,group=null){history.record(before,snapshot(),group);updateHistory();}
   function restoreSnapshot(value){
     ({baseFile,canvasPreset,layers,textLayers,selected}=value);
+    groupIds=Array.isArray(value.groupIds)?value.groupIds:[];
     outputProfile=validOutputProfile(value.outputProfile);renderOutputProfile();
     audioBaseEnabled=value.audioBaseEnabled!==false;audioBaseGainDb=Number(value.audioBaseGainDb)||0;
     renderBaseAudio();
@@ -47,6 +48,32 @@
     const value=redo?history.redo(snapshot()):history.undo(snapshot());
     if(!value)return;
     restoreSnapshot(value);markDirty();updateHistory();
+  }
+  function groupMembers(){return groupIds.map(getLayer).filter(l=>l&&!l.locked&&l.visible!==false);}
+  function groupActive(){return groupMembers().length>1;}
+  function syncGroup(){
+    groupIds=groupMembers().map(l=>l.layer_id);
+    const count=groupIds.length;
+    if(count&&!groupIds.includes(selected))selected=groupIds.at(-1);
+    $("scene-group-status").textContent=count?count+" لایه انتخاب شده":"انتخاب گروهی موقت";
+    $("scene-group-clear").disabled=!count;
+    for(const dir of ["left","right","up","down"])$("scene-group-"+dir).disabled=count<2;
+  }
+  function toggleGroup(id){
+    if(drag)return;
+    const l=getLayer(id);if(!l||l.locked||l.visible===false)return;
+    if(groupIds.includes(id))groupIds=groupIds.filter(x=>x!==id);
+    else groupIds.push(id);
+    selected=groupIds.includes(id)?id:groupIds.at(-1)||id;
+    preview();
+    $("scene-layer-list").querySelector('[data-group-layer="'+id+'"]')?.focus({preventScroll:true});
+  }
+  function moveGroup(dx,dy){
+    if(drag||!groupActive())return false;
+    const before=snapshot(),members=groupMembers();
+    for(const pos of translateGroup(members,dx,dy))applyTransform(getLayer(pos.layer_id),pos);
+    if(JSON.stringify(before)===JSON.stringify(snapshot()))return false;
+    checkpoint(before);markDirty();preview();recordGeometry();return true;
   }
   function updateHandles(){
     const current=getLayer(selected),overlay=$("scene-items").querySelector(".scene-transform");
@@ -63,9 +90,9 @@
   function state(next){$("scene-items").dataset.transformState=next;}
   function paintGeometry(){
     visualFrame=null;
-    const item=getLayer(drag?.id||selected);if(!item)return;
+    const items=drag?.group?drag.group.map(l=>getLayer(l.layer_id)):[getLayer(drag?.id||selected)];
     const root=$("scene-items");
-    for(const node of root.querySelectorAll('[data-layer="'+item.layer_id+'"]')){
+    for(const item of items.filter(Boolean))for(const node of root.querySelectorAll('[data-layer="'+item.layer_id+'"]')){
       Object.assign(node.style,{left:item.x+"%",top:item.y+"%",width:item.w+"%",height:item.h+"%"});
     }
     updateHandles();
@@ -184,7 +211,7 @@
     // Never destroy the element under an active finger. Live overview polling,
     // media library refreshes and responsive layout changes may call preview().
     if(drag){pendingRender=true;return;}
-    pendingRender=false;
+    pendingRender=false;syncGroup();
     const bg=$("scene-base-image");
     // Use an actual FFmpeg testsrc2 frame, not muted CSS bars that disagree
     // with the published stream. Keep CSS bars only as an offline fallback.
@@ -201,7 +228,7 @@
     const mediaHtml=layers.filter(l=>l.visible!==false).map((l,i)=>{
       const m=byFile(l.media_file);
       const css='left:'+l.x+'%;top:'+l.y+'%;width:'+l.w+'%;height:'+l.h+'%;opacity:'+(l.opacity/100)+';z-index:'+orderedLayers().indexOf(l)+';';
-      return '<div class="scene-item '+(selected===l.layer_id?"selected":"")+'" data-layer="'+safe(l.layer_id)+'" style="'+css+'" data-locked="'+!!l.locked+'" tabindex="0" role="button" aria-label="انتخاب لایه '+(i+1)+'">'
+      return '<div class="scene-item '+(selected===l.layer_id?"selected":"")+(groupIds.includes(l.layer_id)?" group-selected":"")+'" data-layer="'+safe(l.layer_id)+'" style="'+css+'" data-locked="'+!!l.locked+'" tabindex="0" role="button" aria-label="انتخاب لایه '+(i+1)+'">'
         +sourceImage(l)
         +(m?.kind==="video"?'<span class="scene-video-chip"><i class="bi bi-play-fill"></i> ویدئو</span>':'')
         +'<span class="scene-item-name">'+(i+1)+'</span></div>';
@@ -210,19 +237,20 @@
       const css='left:'+l.x+'%;top:'+l.y+'%;width:'+l.w+'%;height:'+l.h+'%;opacity:'+(l.opacity/100)+';z-index:'+orderedLayers().indexOf(l)+';';
       const bg=l.background==="transparent"?"transparent":safe(l.background);
       const size=(l.font_size/outputSize()[0]*100).toFixed(3)+"cqw";
-      return '<div class="scene-item scene-text-item '+(selected===l.layer_id?"selected":"")+'" data-layer="'+safe(l.layer_id)+'" style="'+css+'" data-locked="'+!!l.locked+'" tabindex="0" role="button" aria-label="متن '+(i+1)+'">'
+      return '<div class="scene-item scene-text-item '+(selected===l.layer_id?"selected":"")+(groupIds.includes(l.layer_id)?" group-selected":"")+'" data-layer="'+safe(l.layer_id)+'" style="'+css+'" data-locked="'+!!l.locked+'" tabindex="0" role="button" aria-label="متن '+(i+1)+'">'
         +'<span class="scene-text-content" dir="auto" style="font-size:'+size+';color:'+safe(l.color)+';text-align:'+safe(l.align)+';background:'+bg+';">'+safe(l.text)+'</span>'
         +'<span class="scene-item-name">T'+(i+1)+'</span></div>';
     });
     const current=getLayer(selected);
-    const selection=current&&current.visible!==false&&!current.locked?'<div class="scene-transform" data-layer="'+safe(selected)+'" style="left:'+current.x+'%;top:'+current.y+'%;width:'+current.w+'%;height:'+current.h+'%;">'+cornerHandles()+'</div>':"";
+    const selection=current&&current.visible!==false&&!current.locked&&!groupActive()?'<div class="scene-transform" data-layer="'+safe(selected)+'" style="left:'+current.x+'%;top:'+current.y+'%;width:'+current.w+'%;height:'+current.h+'%;">'+cornerHandles()+'</div>':"";
     $("scene-items").innerHTML=[...mediaHtml,...textHtml,selection].join("");
     updateSourcePreviews();
     state(selected?"selected":"idle");
     function listItem(l,i,textLayer){
       const icon=textLayer?"bi-fonts":byFile(l.media_file)?.kind==="image"?"bi-image":"bi-film";
       const label=textLayer?l.text:fileName(l.media_file);
-      return '<div class="scene-list-row '+(l.layer_id===selected?"active":"")+'" data-select-layer="'+safe(l.layer_id)+'">'
+      return '<div class="scene-list-row '+(l.layer_id===selected?"active":"")+(groupIds.includes(l.layer_id)?" group-selected":"")+'" data-select-layer="'+safe(l.layer_id)+'">'
+        +'<button type="button" class="mini-action scene-group-toggle" data-group-layer="'+safe(l.layer_id)+'" aria-label="انتخاب گروهی '+safe(label)+'" aria-pressed="'+groupIds.includes(l.layer_id)+'" '+(l.locked||l.visible===false?'disabled':'')+'>'+(groupIds.includes(l.layer_id)?'✓':'＋')+'</button>'
         +'<span class="scene-list-icon"><i class="bi '+icon+'"></i></span>'
         +'<span class="scene-list-name">'+safe(label)+'<small>'+(textLayer?"متن ":"رسانه ")+(i+1)+'</small></span>'
         +'<button type="button" data-layer-visible="'+safe(l.layer_id)+'" class="mini-action" aria-label="نمایش لایه" aria-pressed="'+(l.visible!==false)+'">'+(l.visible!==false?'◉':'○')+'</button>'
@@ -424,7 +452,7 @@
       applyCanvas();
       layers=(scene.layers||[]).map(normalize);
       textLayers=(scene.text_layers||[]).map(normalize);
-      selected=layers[0]?.layer_id||textLayers[0]?.layer_id||null;
+      groupIds=[];selected=layers[0]?.layer_id||textLayers[0]?.layer_id||null;
       $("scene-channel").value=channel;
       history.clear();fillChoices();preview();resetDirty();showOutputBindings();
     }catch(e){toast(e.message);}
@@ -524,7 +552,7 @@
     });
     renderProperties();
   }
-  function select(id){if(drag)return;selected=id;preview();}
+  function select(id){if(drag)return;groupIds=[];selected=id;preview();}
   function changeOrder(id,delta){
     if(drag)return;
     const collection=orderedLayers(),i=collection.findIndex(l=>l.layer_id===id),j=i+delta;
@@ -694,7 +722,7 @@
     if(canvas.width<=0||canvas.height<=0)return;
     const el=e.target?.closest?.("[data-layer]")||e.target?.closest?.(".scene-item");
     const handle=e.target?.closest?.("[data-resize-corner]");
-    const hit=hitTest(orderedLayers(),selected,{x:e.clientX,y:e.clientY},frame);
+    const hit=hitTest(orderedLayers(),groupActive()?null:selected,{x:e.clientX,y:e.clientY},frame);
     // An explicit native grip is authoritative; geometric picking handles
     // browser retargeting to the canvas or another source under the finger.
     const id=handle?selected:hit?.id||el?.dataset?.layer;
@@ -702,9 +730,11 @@
     if(!item||item.locked||item.visible===false)return;
     const corner=handle?.dataset?.resizeCorner||hit?.handle||
       (e.target?.closest?.(".scene-handle")?"se":null);
+    const movingGroup=!corner&&groupActive()&&groupIds.includes(id);
     const resize=!!corner;
+    if(!movingGroup&&groupIds.length){groupIds=[];selected=id;preview();}
     drag={
-      pointerId:e.pointerId,id:item.layer_id,
+      pointerId:e.pointerId,id:item.layer_id,group:movingGroup?groupMembers().map(l=>({...l})):null,
       lastX:e.clientX,lastY:e.clientY,dx:0,dy:0,
       x:item.x,y:item.y,w:item.w,h:item.h,
       width:canvas.width,height:canvas.height,
@@ -749,6 +779,16 @@
     drag.dx+=(e.clientX-drag.lastX)*100/width;
     drag.dy+=(e.clientY-drag.lastY)*100/height;
     drag.lastX=e.clientX;drag.lastY=e.clientY;
+    if(drag.group){
+      const positions=translateGroup(drag.group,drag.dx,drag.dy);
+      const changed=positions.some(p=>{const item=getLayer(p.layer_id);return p.x!==item.x||p.y!==item.y;});
+      for(const pos of positions)applyTransform(getLayer(pos.layer_id),pos);
+      scheduleGeometry();
+      for(const name of ["x","y","w","h"])$("scene-"+name).value=l[name];
+      recordGeometry();
+      if(changed&&!drag.changed){drag.changed=true;markDirty();}
+      e.preventDefault?.();return;
+    }
     const old=[l.x,l.y,l.w,l.h];
     const aspect=aspectLocked||!!e.shiftKey;
     let geometry=transformFromGesture(drag,drag.corner,drag.dx,drag.dy,{aspect});
@@ -899,7 +939,7 @@
     // Source shortcuts apply only while focus is inside the editor workspace.
     if(!target?.closest?.("#scene-items"))return;
     const focused=target?.closest?.(".scene-item")?.dataset?.layer;
-    if(focused&&focused!==selected){select(focused);$("scene-items").focus();}
+    if(focused&&focused!==selected){if(groupIds.includes(focused)){selected=focused;preview();}else select(focused);$("scene-items").focus();}
     if(key==="enter"||key===" "){if(focused)select(focused);$("scene-items").focus();e.preventDefault();return;}
     if(command&&key==="d"){duplicateSelected();e.preventDefault();return;}
     if(key==="delete"||key==="backspace"){removeLayer(selected);e.preventDefault();return;}
@@ -907,6 +947,10 @@
     if(!delta)return;
     const l=getLayer(selected);if(!l||l.locked||l.visible===false)return;
     const before=snapshot(),[w,h]=outputSize(),step=e.shiftKey?10:1;
+    if(groupActive()&&groupIds.includes(selected)){
+      moveGroup(delta[0]*step*100/w,delta[1]*step*100/h);
+      $("scene-items").focus();e.preventDefault();return;
+    }
     applyTransform(l,transformFromGesture(l,null,delta[0]*step*100/w,delta[1]*step*100/h));
     checkpoint(before);markDirty();flushGeometry();renderProperties();recordGeometry();e.preventDefault();
   }
@@ -1004,8 +1048,14 @@
     $("scene-open-media").addEventListener("click",()=>page("media"));
     for(const n of fieldNames)$("scene-"+n).addEventListener("change",inputChanged);
     $("scene-fit").addEventListener("change",inputChanged);
+    $("scene-group-clear").addEventListener("click",()=>{if(!drag){groupIds=[];preview();}});
+    for(const [dir,delta] of Object.entries({left:[-1,0],right:[1,0],up:[0,-1],down:[0,1]})){
+      $("scene-group-"+dir).addEventListener("click",()=>moveGroup(...delta));
+    }
     $("scene-layer-list").addEventListener("click",e=>{
       if(drag)return;
+      const group=e.target.closest("[data-group-layer]");
+      if(group){toggleGroup(group.dataset.groupLayer);return;}
       const rem=e.target.closest("[data-layer-remove]");
       if(rem){removeLayer(rem.dataset.layerRemove);return;}
       const lock=e.target.closest("[data-layer-lock]");

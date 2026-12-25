@@ -342,6 +342,16 @@
           </div>
           <div class="panel">
             <div class="scene-layout-bar"><h3>لایه‌های صحنه</h3><span class="caption-mini" id="scene-counter">۰ رسانه · ۰ متن</span></div>
+            <div class="scene-group-tools" role="group" aria-label="حرکت گروهی لایه‌ها">
+              <div class="scene-layout-bar"><span id="scene-group-status" aria-live="polite">انتخاب گروهی موقت</span><button type="button" id="scene-group-clear" class="mini-action" disabled>پاک کردن انتخاب</button></div>
+              <p class="scene-tip">با ＋ چند لایه را انتخاب کنید. لایه‌های انتخابی را با هم بکشید یا با جهت‌ها حرکت دهید. تنظیمات دیگر فقط برای لایهٔ اصلی هستند.</p>
+              <div class="scene-group-directions" dir="ltr">
+                <button type="button" id="scene-group-left" class="mini-action" aria-label="حرکت گروه به چپ" disabled>←</button>
+                <button type="button" id="scene-group-up" class="mini-action" aria-label="حرکت گروه به بالا" disabled>↑</button>
+                <button type="button" id="scene-group-down" class="mini-action" aria-label="حرکت گروه به پایین" disabled>↓</button>
+                <button type="button" id="scene-group-right" class="mini-action" aria-label="حرکت گروه به راست" disabled>→</button>
+              </div>
+            </div>
             <div class="scene-layer-list" id="scene-layer-list"></div>
             <div class="scene-props" id="scene-properties" hidden>
               <div class="scene-layout-bar"><h4 id="scene-current-label">تنظیمات لایه</h4><button id="scene-duplicate-selected" class="mini-action" type="button" title="Ctrl/⌘ D">تکثیر لایه</button></div>

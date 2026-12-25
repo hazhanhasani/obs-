@@ -8,7 +8,7 @@
 | Scene collections, switching | named editable scene library, explicit preview-to-program action | continuous seamless switching |
 | Sources | local H264 files, image, text, test source; bounded looping playlists, one-shot scheduling, optional authenticated RTMP contribution | recurring scheduling, solid color, additional authorized network sources, optional browser-based sources (resource budgets) |
 | Audio | gain/mute, base and opt-in video routing and limiter | live meters and additional input types |
-| Transform/layout | normalized 8 handles, alignment, snap, lock, visibility, undo, source crop/rotation and duplication | groups, multi-select |
+| Transform/layout | normalized 8 handles, alignment, snap, lock, visibility, undo, source crop/rotation, duplication and temporary multi-select/group movement | persistent groups, group resizing |
 | Filters/transitions | motion effects, bounded media RGB corrections and H/V flip | keying; validated cut/fade; no false claim of zero interruption |
 | Output | RTMP/RTMPS fanout, HLS viewer, private bounded stream-copy recording, RTMP contribution relay, bounded scene output profiles | replay buffer, health, SRT if justified; no redundant transcodes |
 | Studio control | responsive editor, frame preview | scene collections, hotkeys, preview/program, authenticated remote control |

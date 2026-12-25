@@ -225,3 +225,12 @@
 .scene-crop-window[data-fit="cover"]{width:max(100cqw,calc(100cqh * var(--crop-ratio)));height:max(100cqh,calc(100cqw * var(--crop-inverse)))}
 .scene-crop-window[data-fit="stretch"]{width:100cqw;height:100cqh}
 .scene-item .scene-cropped-image{position:absolute;object-fit:fill;max-width:none;max-height:none;border-radius:0}
+
+/* Temporary multi-selection is distinct from the orange primary selection. */
+.scene-group-tools{border:1px solid #39495b;border-radius:12px;padding:10px;margin-bottom:12px}
+.scene-group-directions{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.scene-group-directions .mini-action,.scene-group-toggle{min-width:44px;min-height:44px}
+.scene-group-toggle[aria-pressed="true"]{color:#8be7f6;border-color:#67b9d1;background:#123846}
+.scene-layer-list .scene-list-row.group-selected{border-inline-start:3px solid #67b9d1}
+.scene-item.group-selected:not(.selected){outline:2px dashed #67b9d1;outline-offset:-2px}
+@media(max-width:600px){.scene-layer-list .scene-list-name{flex-basis:calc(100% - 105px)}}
