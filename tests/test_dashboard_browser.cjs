@@ -444,3 +444,57 @@ test("replay buffer saves an actual clip and later clears only temporary segment
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
  assert.deepEqual(errors,[]);await context.close();
 });
+
+test("chroma key poster preview, real render, named draft and saved scene",async()=>{
+ const context=await browser.newContext({viewport:{width:390,height:900},isMobile:true,hasTouch:true});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ await page.locator("#menu-toggle").click();
+ const loaded=page.waitForResponse(r=>r.url().endsWith("/api/channels/main/scene"));
+ await page.locator('[data-page="scene"]').click();await loaded;
+ for(const id of await page.locator("#scene-layer-list [data-select-layer]").evaluateAll(rows=>rows.map(r=>r.dataset.selectLayer))){
+   const lock=page.locator('[data-layer-lock="'+id+'"]');
+   if(await lock.getAttribute("aria-pressed")==="true")await lock.click();
+   await page.locator('[data-layer-remove="'+id+'"]').click();
+ }
+ await page.locator("#scene-media").selectOption("logo.png");
+ await page.locator("#scene-add").click();
+ await page.locator("#scene-chroma-key summary").click();
+ assert.equal(await page.locator("#scene-key-color").isDisabled(),true);
+ await page.locator("#scene-key-enabled").check();
+ await page.locator("#scene-key-color").fill("#f0141e");
+ await page.locator("#scene-key-color").press("Tab");
+ await page.locator("#scene-key-similarity").fill("12");await page.locator("#scene-key-similarity").press("Tab");
+ await page.locator("#scene-key-blend").fill("8");await page.locator("#scene-key-blend").press("Tab");
+ const keyed=page.locator(".scene-item.key-enabled img[data-key-preview=ready]");
+ await keyed.waitFor();
+ const alpha=await keyed.evaluate(async image=>{await image.decode();const canvas=document.createElement("canvas");canvas.width=canvas.height=1;
+   const ctx=canvas.getContext("2d");ctx.drawImage(image,0,0,1,1);return ctx.getImageData(0,0,1,1).data[3];});
+ assert.equal(alpha,0);
+ const rendered=page.waitForResponse(r=>r.url().endsWith("/scene/preview"));
+ await page.locator("#scene-render-actual").click();
+ assert.equal((await rendered).status(),200);
+ await page.locator("#scene-render-image").waitFor({state:"visible"});
+ await page.locator("#scene-key-reset").click();assert.equal(await page.locator("#scene-key-enabled").isChecked(),false);
+ await page.locator("#scene-undo").click();assert.equal(await page.locator("#scene-key-enabled").isChecked(),true);
+ await page.locator("#scene-library summary").click();
+ await page.locator("#scene-library-name").fill("Chroma key");
+ await page.locator("#scene-library-create").click();
+ await page.locator("#scene-library-select option").filter({hasText:"Chroma key"}).waitFor({state:"attached"});
+ await page.locator("#scene-key-reset").click();
+ await page.locator("#scene-library-load").click();
+ await page.waitForFunction(()=>document.querySelector(".scene-item.key-enabled"));
+ // Loaded drafts start without a primary selection; reselect the saved source.
+ await page.locator(".scene-list-row").first().click();
+ assert.equal(await page.locator("#scene-key-color").inputValue(),"#f0141e");
+ assert.equal(await page.locator("#scene-key-blend").inputValue(),"8");
+ const saved=page.waitForResponse(r=>r.url().endsWith("/api/channels/main/scene")&&r.request().method()==="PUT");
+ await page.locator("#scene-save").click();const response=await saved;assert.equal(response.status(),200);
+ const layer=(await response.json()).scene.layers[0];
+ assert.deepEqual([layer.key_enabled,layer.key_color,layer.key_similarity,layer.key_blend],[true,"#f0141e",12,8]);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+ assert.deepEqual(errors,[]);await context.close();
+});

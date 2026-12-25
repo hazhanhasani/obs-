@@ -62,3 +62,10 @@ test('group translation clamps one shared delta without distorting spacing',()=>
   assert.deepEqual(translateGroup([],1,1),[]);
   assert.equal(a.x,190);
 });
+test('poster key mask multiplies existing alpha and keeps non-key colors',()=>{
+ const {keyPixels}=require('../dashboard/static/scene-transform.js');
+ const data=new Uint8ClampedArray([0,255,0,255,255,0,0,127,0,0,255,0,0,200,0,127]);
+ keyPixels(data,"#00ff00",10,10);
+ assert.deepEqual([...data.slice(0,12)],[0,255,0,0,255,0,0,127,0,0,255,0]);
+ assert.ok(data[15]>=25&&data[15]<=33);
+});

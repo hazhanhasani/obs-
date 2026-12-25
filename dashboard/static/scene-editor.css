@@ -234,3 +234,5 @@
 .scene-layer-list .scene-list-row.group-selected{border-inline-start:3px solid #67b9d1}
 .scene-item.group-selected:not(.selected){outline:2px dashed #67b9d1;outline-offset:-2px}
 @media(max-width:600px){.scene-layer-list .scene-list-name{flex-basis:calc(100% - 105px)}}
+
+.scene-item.key-enabled{background:transparent}

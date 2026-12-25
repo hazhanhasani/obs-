@@ -899,6 +899,10 @@ def delete_media(request: Request, media_id: int):
 
 
 class SceneLayerInput(BaseModel):
+    key_enabled: bool = False
+    key_color: str = Field(default="#00ff00",pattern=r"^#[a-fA-F0-9]{6}$")
+    key_similarity: int = Field(default=10,ge=1,le=100,strict=True)
+    key_blend: int = Field(default=5,ge=0,le=100,strict=True)
     rotation: int = Field(default=0, ge=0, le=270, multiple_of=90)
     crop_left: int = Field(default=0, ge=0, le=45)
     crop_top: int = Field(default=0, ge=0, le=45)
