@@ -6,6 +6,7 @@ hlsVariant: fmp4
 hlsAlwaysRemux: false
 webrtc: false
 srt: false
+moq: false
 api: false
 metrics: false
 paths:

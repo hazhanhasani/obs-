@@ -188,3 +188,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .schedule-editor input[type=datetime-local]{direction:ltr}
 #schedule-cancel{margin-top:8px}
 .schedule-editor button:disabled{opacity:.42;cursor:not-allowed}
+
+.recording-controls .caption-mini{line-height:1.75;color:#aab8ca}
+.recording-live{color:#ff8585;font-weight:700}
+.recording-storage{height:12px;width:100%;accent-color:#ff6b39}
+.recording-library{display:grid;gap:8px;margin-top:16px}
+.recording-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;border:1px solid var(--line);border-radius:11px;background:var(--surface2)}
+.recording-row p{margin:8px 0;font-size:12px;color:#c5d0dc}
+.recording-actions{display:flex;flex-wrap:wrap;gap:8px}
+.recording-actions a{text-decoration:none;display:inline-flex;align-items:center}
+@media(max-width:500px){.recording-row{align-items:flex-start;flex-direction:column}.recording-actions{width:100%}}

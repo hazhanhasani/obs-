@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — private program recordings
+- Explicit start/stop and authenticated MKV download/delete with no re-encoding.
+- Per-recording and total limits, disk reserve, interrupted-state recovery.
+- Real local FFmpeg recording, MediaMTX loopback RTMP and browser workflow tests.
+- Pin MediaMTX 1.23.0 OCI digest and disable the unused MoQ listener.
+
+
 ## Unreleased — broadcast scheduling
 - Persistent one-shot start/stop windows using the existing supervisor; no extra worker.
 - Local-time input, UTC storage, missed-window handling, manual override and cancellation.

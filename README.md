@@ -101,6 +101,11 @@ displayed in the browser's local time; the existing supervisor drives the
 start and stop. Manual controls override scheduled playback.
 See [broadcast scheduling](docs/BROADCAST_SCHEDULE.md).
 
+### Private program recordings
+Record a running channel to MKV with a bounded stream-copy reader (no extra
+encoder), a private authenticated recording library, download and explicit
+deletion. See [recording controls and disk limits](docs/RECORDINGS.md).
+
 ### Historical scene-editor fixes
 
 ## 📱 Four-corner mobile touch hotfix — v0.7.3-alpha
