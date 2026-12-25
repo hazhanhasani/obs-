@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.3-alpha — scene workbench and preview latency
+- Reorganize studio into compact command deck, main canvas, source manager, inspector and configuration dock; three panes on wide screens, mobile jump links and draft indicator outside program pixels.
+- Lower Hls.js preview target from three to two segments with bounded four-segment latency threshold and 1.05x catch-up. Show library-estimated live-edge distance; not remote delivery latency.
+- Bounded local output media pace deficit using existing FFmpeg progress, shown per RTMP destination. No extra encoder, decoder, network stream or unsupported remote latency claim.
+
 ## 0.10.2-alpha — bounded local event history and login polish
 - Rounded focus treatment on the entire login field, readable primary and busy button states, mobile keyboard focus and autofill styling.
 - Authenticated operator/automated schedule event history in System, fixed codes only, no request data, credentials, IDs or addresses.

@@ -13,6 +13,7 @@ function setup(){
     static isSupported(){return true;}
     static Events={MANIFEST_PARSED:'manifest',ERROR:'error'};
     static ErrorTypes={NETWORK_ERROR:'network',MEDIA_ERROR:'media'};
+    constructor(config){this.config=config;}
     loadSource(){} attachMedia(){} on(e,fn){events[e]=fn;}
     startLoad(){loads++;} recoverMediaError(){recoveries++;} destroy(){destroys++;}
   }
@@ -33,4 +34,21 @@ test('network error retries loading and resumed playback clears warning',()=>{
   const s=setup();s.events.error(null,{fatal:true,type:'network'});
   assert.equal(s.counts().loads,1);assert.equal(s.empty.hidden,false);
   s.video.onplaying();assert.equal(s.empty.hidden,true);
+});
+
+test("preview targets two segments and bounds accumulated live delay",()=>{
+ const s=setup();
+ assert.deepEqual(s.state.hls.config,{liveSyncDurationCount:2,liveMaxLatencyDurationCount:4,maxLiveSyncPlaybackRate:1.05,maxBufferLength:12});
+});
+test("preview latency label distinguishes missing measurement and live-edge distance",()=>{
+ const source=fs.readFileSync("dashboard/static/app.js","utf8");
+ const fragment=source.slice(source.indexOf("function renderPreviewLatency("),source.indexOf("function updatePlayer("));
+ const node={textContent:""},video={paused:false,readyState:4};
+ const state={page:"dashboard",hls:{latency:4.2}};
+ const document={hidden:false};
+ const render=new Function("state","$","document",fragment+";return renderPreviewLatency;")(state,id=>id==="player"?video:node,document);
+ render(true);assert.match(node.textContent,/ثانیه/);assert.doesNotMatch(node.textContent,/—/);
+ video.paused=true;render(true);assert.match(node.textContent,/—/);
+ video.paused=false;state.hls={latency:NaN};render(true);assert.match(node.textContent,/—/);
+ state.hls={latency:4.2};document.hidden=true;render(true);assert.match(node.textContent,/—/);
 });

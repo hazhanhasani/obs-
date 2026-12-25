@@ -804,3 +804,39 @@ for(const width of [390,1100])test("login focus ring stays on rounded field, CTA
  await page.locator("#server-status[data-state=online]").waitFor();
  assert.deepEqual(errors,[]);await context.close();
 });
+
+for(const width of [390,1440,1920])test("studio workbench keeps preview, sources and inspector accessible "+width,async()=>{
+ const context=await browser.newContext({viewport:{width,height:900},isMobile:width<600,hasTouch:width<600});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ if(width<870)await page.locator("#menu-toggle").click();
+ await page.locator('[data-page="scene"]').click();
+ await page.locator("#scene-add-solid").click();
+ assert.equal(await page.locator("#scene-properties").isVisible(),true);
+ assert.equal(await page.locator("#scene-draft-indicator").isVisible(),true);
+ assert.equal(await page.locator("#scene-canvas #scene-draft-indicator").count(),0,"draft status must not cover program pixels");
+ await page.locator("#scene-w").fill("42");
+ await page.locator("#scene-w").press("Tab");
+ assert.equal(await page.locator("#scene-w").inputValue(),"42");
+ const geometry=await page.evaluate(()=>{
+   const r=id=>document.getElementById(id).getBoundingClientRect();
+   const c=r("studio-canvas-dock"),s=r("studio-sources"),i=r("studio-inspector");
+   return {page:document.documentElement.scrollWidth,inner:innerWidth,canvas:c.x,sources:s.x,inspector:i.x,canvasWidth:r("scene-canvas").width};
+ });
+ assert.ok(geometry.page<=geometry.inner+2,"page overflow "+JSON.stringify(geometry));
+ assert.ok(geometry.canvasWidth>200,JSON.stringify(geometry));
+ if(width>=1380)assert.ok(geometry.canvas<geometry.sources&&geometry.sources<geometry.inspector,"three docks on desktop");
+ if(width<600){
+   const jump=page.locator('.studio-jump a[href="#studio-inspector"]');
+   await jump.click();
+   assert.equal(await page.evaluate(()=>location.hash),"#studio-inspector");
+ }
+ await page.locator("#scene-output-settings summary").click();
+ await page.locator("#scene-output-profile").selectOption("economy");
+ await page.locator("#scene-save").click();
+ await page.waitForFunction(()=>!window.StreamCoreScene.hasUnsaved());
+ assert.deepEqual(errors,[]);await context.close();
+});

@@ -53,6 +53,8 @@ class ProgressTracker:
                 "last_frame": None,
                 "sample": None,
                 "slow_count": 0,
+                "pace_samples": [],
+                "pace_deficit_seconds": None,
             }
         if process.stdout is not None:
             thread = threading.Thread(
@@ -75,7 +77,7 @@ class ProgressTracker:
                 if name == "progress":
                     self.record(channel, pid, fields)
                     fields = {}
-                elif name in ("fps", "speed", "frame"):
+                elif name in ("fps", "speed", "frame", "out_time_us"):
                     # Prevent malicious or malformed output from growing memory.
                     fields[name] = value[:64]
         except OSError:
@@ -92,6 +94,28 @@ class ProgressTracker:
             item = self.channels.get(channel)
             if not item or item["pid"] != pid:
                 return
+            now=self.clock()
+            # Relative media progress, not the timestamp itself or remote lag.
+            # Keep only an 8–15 second window (bounded to 16 reports).
+            value=_finite_number(fields.get("out_time_us"),high=1e15)
+            history=item["pace_samples"]
+            item["pace_deficit_seconds"]=None
+            if value is None:
+                history.clear()
+            else:
+                seconds=value/1e6
+                if history:
+                    before_time,before_media=history[-1]
+                    elapsed=now-before_time
+                    delta=seconds-before_media
+                    if elapsed<=0 or elapsed>20 or delta<0 or delta>3*elapsed+2:
+                        history.clear()
+                history.append((now,seconds))
+                history[:]=[(t,m) for t,m in history[-16:] if now-t<=15]
+                candidates=[(t,m) for t,m in history if 8<=now-t<=15]
+                if candidates:
+                    t,m=min(candidates,key=lambda pair:abs((now-pair[0])-10))
+                    item["pace_deficit_seconds"]=round(max(0,(now-t)-(seconds-m)),2)
             frame = sample["frame"]
             if frame is not None and frame > (item["last_frame"] or 0):
                 item["advanced"] = self.clock()
@@ -138,4 +162,5 @@ class ProgressTracker:
         stage = "stalled" if age > self.STALE_SECONDS or frozen else (
             "slow" if item["slow_count"] >= 2 else "healthy"
         )
-        return {"state": stage, "age_seconds": age, **item["sample"]}
+        return {"state": stage, "age_seconds": age, **item["sample"],
+                "pace_deficit_seconds":item["pace_deficit_seconds"] if age<=self.STALE_SECONDS and not frozen else None}
