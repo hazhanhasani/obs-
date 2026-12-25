@@ -131,3 +131,16 @@ with sqlite3.connect(sys.argv[1]) as db:
     assert db.execute("SELECT value FROM sample").fetchone()[0]=="fixture only"
 PY
 echo "Upgrade safeguards and isolated SQLite backup: PASS"
+parse_domain_arg --updates alpha
+[[ "$INSTALL_UPDATE_CHANNEL" == alpha ]]
+if (parse_domain_arg --updates beta) >/dev/null 2>&1; then
+  echo "Unsupported update channel accepted"; exit 1
+fi
+# Already-established fixture env, change only explicitly-selected channel.
+configure stream.example.com
+grep -qx 'AUTO_UPDATE_CHANNEL=alpha' "$ENV_FILE"
+grep -qx 'ADMIN_PASSWORD=test-password-only' "$ENV_FILE"
+parse_domain_arg
+configure stream.example.com
+grep -qx 'AUTO_UPDATE_CHANNEL=alpha' "$ENV_FILE"
+echo "Explicit alpha channel and existing credentials preservation: PASS"

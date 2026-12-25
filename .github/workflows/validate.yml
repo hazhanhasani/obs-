@@ -21,6 +21,10 @@ jobs:
           bash -n scripts/install-updater.sh
           python3 -m py_compile scripts/release-check.py
           bash tests/test_installer.sh
+          bash -n scripts/publish-release.sh
+          bash tests/test_publish_release.sh
+          bash -n scripts/update-safety.sh
+          bash tests/test_update_safety.sh
           node --check dashboard/static/app.js
           node --check dashboard/static/program-meter.js
           node --check dashboard/static/watch.js

@@ -1,12 +1,15 @@
 name: Publish validated StreamCore Release
 on:
+  workflow_dispatch:
   push:
+    branches: [main]
+    paths: [VERSION]
     tags:
       - 'v*.*.*'
 permissions:
-  contents: write
+  contents: read
 jobs:
-  release:
+  validate:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -15,19 +18,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Require stable SemVer matching VERSION
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
-          installed="$(tr -d '[:space:]' < VERSION)"
-          [[ "$installed" == "$TAG" || "v$installed" == "$TAG" ]] || exit 1
+      - name: Require valid version and approved ref
+        run: bash scripts/publish-release.sh --metadata
       - name: Source validation
         run: |
           bash -n install.sh
           bash -n scripts/install-updater.sh
           bash -n scripts/update-release.sh
           bash tests/test_installer.sh
+          bash -n scripts/publish-release.sh
+          bash tests/test_publish_release.sh
+          bash -n scripts/update-safety.sh
+          bash tests/test_update_safety.sh
           node --check dashboard/static/app.js
           node --check dashboard/static/program-meter.js
           node --check dashboard/static/watch.js
@@ -45,6 +47,12 @@ jobs:
           pip install -r dashboard/requirements.txt pytest httpx
       - name: Execute regression suite
         run: python -m pytest -q tests
+      - name: Record actual isolated MediaMTX RTMP program
+        run: |
+          docker run -d --rm --name streamcore-record-test -p 127.0.0.1:19350:1935 \
+            -v "$PWD/mediamtx.yml:/mediamtx.yml:ro" bluenviron/mediamtx:1.23.0@sha256:f4834aaaae8fc4ddd120c19e2355d970a3d261202a9050c4fa69e56c55ef8b4a
+          trap 'docker rm -f streamcore-record-test >/dev/null 2>&1 || true' EXIT
+          python tests/recording_rtmp_smoke.py
       - name: Test actual isolated secure OBS contribution
         run: |
           tmp="$(mktemp -d)"
@@ -68,14 +76,41 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npm run test:browser
+          node --test tests/test_scene_handle_browser.cjs
       - name: Build production image before publishing
         run: docker compose build dashboard
-      - name: Publish approved release
+      - name: Verify the optional contribution Compose network
+        env:
+          STREAM_DOMAIN: ":80"
+          ADMIN_USERNAME: testadmin
+          ADMIN_PASSWORD: isolated-compose-password
+          SESSION_SECRET: isolated-compose-fixture-secret-000000000000000000
+          COOKIE_SECURE: "false"
+        run: |
+          cat > /tmp/streamcore-ingest-ci.yaml <<'YAML'
+          services:
+            caddy:
+              ports: !override
+                - "127.0.0.1:18080:80"
+          YAML
+          compose=(docker compose --project-name streamcore-ingest-ci -f compose.yaml -f compose.ingest.yaml -f /tmp/streamcore-ingest-ci.yaml)
+          trap '"${compose[@]}" down -v --remove-orphans' EXIT
+          "${compose[@]}" up -d --build mediamtx dashboard caddy
+          python tests/ingest_compose_smoke.py --persist-private
+          base=(docker compose --project-name streamcore-ingest-ci -f compose.yaml -f /tmp/streamcore-ingest-ci.yaml)
+          "${base[@]}" up -d --force-recreate mediamtx dashboard caddy
+          python tests/ingest_compose_smoke.py --base-check
+
+  publish:
+    needs: validate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Publish exact validated revision
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "Release already exists."
-            exit 0
-          fi
-          gh release create "$GITHUB_REF_NAME" --title "StreamCore $GITHUB_REF_NAME" --generate-notes --latest --verify-tag
+        run: bash scripts/publish-release.sh
