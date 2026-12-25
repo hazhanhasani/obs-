@@ -29,10 +29,11 @@ jobs:
           bash -n scripts/update-release.sh
           bash tests/test_installer.sh
           node --check dashboard/static/app.js
+          node --check dashboard/static/program-meter.js
           node --check dashboard/static/watch.js
           node --check dashboard/static/scene-editor.js
           node --test tests/test_scene_editor.cjs tests/test_scene_transform.cjs
-          node --test tests/test_telemetry_ui.cjs tests/test_player_recovery.cjs tests/test_dashboard_refresh.cjs
+          node --test tests/test_telemetry_ui.cjs tests/test_player_recovery.cjs tests/test_dashboard_refresh.cjs tests/test_program_meter.cjs
           python -m compileall -q dashboard scripts
           cp .env.example .env
           docker compose config --quiet

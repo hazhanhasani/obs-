@@ -184,6 +184,7 @@ function render(){
   if(state.page!=="dashboard" && state.playerKey!==null)stopPlayer();
 }
 function stopPlayer(){
+  window.StreamCoreMeter?.stop();
   const vid=$("player");
   if(document.pictureInPictureElement===vid && document.exitPictureInPicture){
     document.exitPictureInPicture().catch(()=>{});
@@ -214,7 +215,7 @@ function updatePlayer(url,active){
       $("preview-empty").querySelector("span").textContent="در حال بازیابی پیش‌نمایش HLS…";
       if(info.type===Hls.ErrorTypes.NETWORK_ERROR){state.hls?.startLoad();}
       else if(info.type===Hls.ErrorTypes.MEDIA_ERROR){state.hls?.recoverMediaError();}
-      else {state.hls?.destroy();state.hls=null;state.playerKey=null;}
+      else {window.StreamCoreMeter?.stop();state.hls?.destroy();state.hls=null;state.playerKey=null;}
     });
   }else if(video.canPlayType("application/vnd.apple.mpegurl")){video.src=url;video.play().catch(()=>{});}
   else {$("preview-empty").hidden=false;$("preview-empty").querySelector("span").textContent="مرورگر شما از HLS پشتیبانی نمی‌کند یا کتابخانه پخش بارگذاری نشده است.";}
@@ -386,6 +387,7 @@ function scheduleRefresh(){
 function onVisibilityChange(){
   clearTimeout(state.timer);state.timer=null;
   if(document.hidden){
+    window.StreamCoreMeter?.stop();
     if(state.playerKey!==null && document.pictureInPictureElement!==$("player"))stopPlayer();
     return;
   }
@@ -406,6 +408,7 @@ async function action(path,opts){try{await api(path,opts);await refresh(true);re
 function json(data){return JSON.stringify(data);}
 async function selectMedia(name){if(!name)return;const ok=await action("/channels/"+state.channel+"/configure",{method:"POST",body:json({mode:"file",file:name})});if(ok){state.sourceDraft=null;toast("منبع ذخیره شد؛ برای اجرا شروع پخش را بزنید.");page("dashboard");}}
 function setup(){
+  window.StreamCoreMeter?.setup();
   $("login-form").addEventListener("submit",login);
   $("logout").addEventListener("click",async()=>{try{await api("/logout",{method:"POST"});}finally{showLogin();}});
   document.querySelectorAll("[data-page]").forEach(el=>el.addEventListener("click",()=>page(el.dataset.page)));

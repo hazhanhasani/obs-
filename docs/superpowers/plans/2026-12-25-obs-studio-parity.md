@@ -7,7 +7,7 @@
 | --- | --- | --- |
 | Scene collections, switching | named editable scene library, explicit preview-to-program action | continuous seamless switching |
 | Sources | local H264 files, image, text, test and solid-color source; bounded looping playlists, one-shot and weekly timezone-aware scheduling, optional authenticated RTMP contribution | additional authorized network sources, optional browser-based sources (resource budgets) |
-| Audio | gain/mute, base and opt-in video routing and limiter | live meters and additional input types |
+| Audio | gain/mute, base and opt-in video routing and limiter, browser program peak/RMS meter | per-source meter and additional input types |
 | Transform/layout | normalized 8 handles, alignment, snap, lock, visibility, undo, source crop/rotation, duplication and temporary multi-select/group movement | persistent groups, group resizing |
 | Filters/transitions | motion effects, bounded media RGB corrections, H/V flip and chroma key | validated cut/fade; no false claim of zero interruption |
 | Output | RTMP/RTMPS fanout, HLS viewer, private bounded stream-copy recording, RTMP contribution relay, bounded scene output profiles, private rolling replay buffer | health, SRT if justified; no redundant transcodes |

@@ -635,3 +635,93 @@ test("weekly schedule saves selected weekdays and explicit timezone, reloads and
  assert.ok((await page.locator("#schedule-status").textContent()).includes("لغو شده"));
  assert.deepEqual(errors,[]);await context.close();
 });
+
+test("program audio meter measures actual decoded media signal locally, stays silent and stops on navigation",async()=>{
+ const context=await browser.newContext({viewport:{width:390,height:900},isMobile:true,hasTouch:true});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ const {spawnSync}=require("node:child_process");
+ const fixture=spawnSync("ffmpeg",["-v","error","-f","lavfi","-i","color=c=black:s=160x96:r=25",
+   "-f","lavfi","-i","aevalsrc=0.25*sin(2*PI*440*t)*lt(t\\,4)|-0.25*sin(2*PI*440*t)*lt(t\\,4):s=48000:d=8",
+   "-t","8","-c:v","libvpx-vp9","-deadline","realtime","-cpu-used","8","-pix_fmt","yuv420p","-g","25",
+   "-c:a","libopus","-b:a","128k","-cluster_time_limit","1000","-live","1","-write_crc32","0","-f","webm","pipe:1"],{maxBuffer:2*1024*1024});
+ assert.equal(fixture.status,0,fixture.stderr.toString());
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.route("**/meter-fixture.webm",route=>route.fulfill({status:200,contentType:"video/webm",body:fixture.stdout}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ // Actual decoded VP9/Opus input on the existing dashboard video.
+ await page.evaluate(async()=>{
+   const video=document.querySelector("#player");video.muted=true;
+   video.src="/meter-fixture.webm";await video.play();
+ });
+ assert.equal(await page.locator("#program-meter").getAttribute("data-state"),"off");
+ await page.locator("#meter-toggle").click();
+ // Antiphase stereo would vanish with mono downmix; independent channels must see actual signal.
+ await page.waitForFunction(()=>document.querySelector("#program-meter").dataset.state==="measuring"&&document.querySelector("#meter-peak").value>-20,{},{timeout:3500});
+ const metrics=await page.evaluate(()=>({peak:document.querySelector("#meter-peak").value,rms:document.querySelector("#meter-rms").value,muted:document.querySelector("#player").muted}));
+ assert.ok(metrics.peak >= -17 && metrics.peak <= -7,JSON.stringify(metrics));
+ assert.ok(metrics.rms >= -20 && metrics.rms <= -10,JSON.stringify(metrics));
+ assert.equal(metrics.muted,true);
+ await page.evaluate(()=>{document.querySelector("#player").currentTime=5.1;});
+ await page.waitForFunction(()=>document.querySelector("#program-meter").dataset.state==="measuring"&&document.querySelector("#meter-peak").value<=-50,{},{timeout:2500});
+ await page.locator("#meter-toggle").click();
+ assert.equal(await page.locator("#program-meter").getAttribute("data-state"),"off");
+ assert.equal(await page.evaluate(()=>document.querySelector("#player").paused),false);
+ await page.locator("#meter-toggle").click();
+ await page.waitForFunction(()=>document.querySelector("#meter-toggle").getAttribute("aria-pressed")==="true");
+ await page.locator("#menu-toggle").click();
+ await page.locator('[data-page="scene"]').click();
+ assert.equal(await page.locator("#meter-toggle").getAttribute("aria-pressed"),"false");
+ assert.equal(await page.locator("#program-meter").getAttribute("data-state"),"off");
+ assert.deepEqual(errors,[]);await context.close();
+});
+
+test("program audio meter captures separate MSE audio and video buffers",async()=>{
+ const context=await browser.newContext({viewport:{width:1440,height:900}});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ const {spawnSync}=require("node:child_process");
+ const video=spawnSync("ffmpeg",["-v","error","-f","lavfi","-i","color=c=black:s=160x96:r=25",
+   "-t","8","-an","-c:v","libvpx-vp9","-deadline","realtime","-cpu-used","8","-pix_fmt","yuv420p","-g","25",
+   "-cluster_time_limit","1000","-live","1","-f","webm","pipe:1"]);
+ const audio=spawnSync("ffmpeg",["-v","error","-f","lavfi","-i","aevalsrc=0.25*sin(2*PI*440*t)|-0.25*sin(2*PI*440*t):s=48000:d=8",
+   "-vn","-c:a","libopus","-b:a","128k","-live","1","-f","webm","pipe:1"]);
+ assert.equal(video.status,0,video.stderr.toString());assert.equal(audio.status,0,audio.stderr.toString());
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.route("**/meter-video.webm",route=>route.fulfill({status:200,contentType:"video/webm",body:video.stdout}));
+ await page.route("**/meter-audio.webm",route=>route.fulfill({status:200,contentType:"audio/webm",body:audio.stdout}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ await page.evaluate(async()=>{
+   const video=document.querySelector("#player");video.muted=true;
+   const source=new MediaSource();video.src=URL.createObjectURL(source);
+   await new Promise(resolve=>source.addEventListener("sourceopen",resolve,{once:true}));
+   await Promise.all([['video/webm; codecs="vp9"',"/meter-video.webm"],['audio/webm; codecs="opus"',"/meter-audio.webm"]].map(async([mime,url])=>{
+     const buffer=source.addSourceBuffer(mime);
+     const data=await (await fetch(url)).arrayBuffer();
+     await new Promise((resolve,reject)=>{
+       buffer.addEventListener("updateend",resolve,{once:true});
+       buffer.addEventListener("error",()=>reject(Error("MSE append failed "+mime)),{once:true});
+       buffer.appendBuffer(data);
+     });
+   }));
+   source.endOfStream();await video.play();
+ });
+ await page.locator("#meter-toggle").click();
+ await page.waitForFunction(()=>document.querySelector("#program-meter").dataset.state==="measuring"&&document.querySelector("#meter-peak").value>-20,{},{timeout:4000});
+ assert.equal(await page.evaluate(()=>document.querySelector("#player").muted),true);
+ // Hidden dashboard stops capture even if a player were retained for PiP.
+ await page.evaluate(()=>{
+   Object.defineProperty(document,"hidden",{configurable:true,value:true});
+   document.dispatchEvent(new Event("visibilitychange"));
+ });
+ assert.equal(await page.locator("#program-meter").getAttribute("data-state"),"off");
+ await page.evaluate(()=>{
+   delete document.hidden;
+   stopPlayer();
+ });
+ assert.equal(await page.locator("#program-meter").getAttribute("data-state"),"off");
+ assert.equal(await page.locator("#meter-toggle").getAttribute("aria-pressed"),"false");
+ assert.deepEqual(errors,[]);await context.close();
+});
