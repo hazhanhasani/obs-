@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import tempfile
+from contextlib import nullcontext
 from pathlib import Path
 from output_profiles import validate_output_profile, resolve_output_profile
 from media_filters import COLOR_FIELDS, FLIP_FIELDS, color_value, CROP_FIELDS, rotation_value, crop_value, key_settings, MAX_KEY_PIXELS, MAX_KEY_SCENE_PIXELS
@@ -236,7 +237,7 @@ def validate_text_layers(items):
 
 
 def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_preset=None,
-               audio_base_enabled=None, audio_base_gain_db=None, output_profile=None, music=None):
+               audio_base_enabled=None, audio_base_gain_db=None, output_profile=None, music=None, transaction=None):
     media=validate_scene(connect,base_file,layers)
     validate_key_budget(layers,canvas_preset or scene_for(connect,channel)["canvas_preset"])
     if audio_base_gain_db is not None: audio_gain(audio_base_gain_db)
@@ -246,8 +247,12 @@ def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_pre
         canvas_size(canvas_preset)
     if text_layers is not None:
         validate_text_layers(text_layers)
-    with connect() as db:
-        db.execute("BEGIN IMMEDIATE")
+    with (nullcontext(transaction) if transaction is not None else connect()) as db:
+        if transaction is None:
+            db.execute("BEGIN IMMEDIATE")
+        # Revalidate media under the same write transaction as persistence.
+        # This prevents deletion racing a validated staged scene.
+        media=validate_scene(connect,base_file,layers)
         if music is not None:
             music=validate_music(db,music)
         row=db.execute("SELECT id FROM channels WHERE id=?", (channel,)).fetchone()

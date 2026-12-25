@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.11-alpha — persistent scene program switching
+- Keep one active scene renderer and persistent stream-copy RTMP publishing process; stage one compatible candidate, validate its AVC/AAC configuration and IDR, then rebase timestamps and switch without replacing egress.
+- No-op save leaves program untouched; preserve old scene on pre-cut rejection or timeout, transactional persistence, explicit rejection of incompatible live canvas/profile/source changes, bounded CPU/buffer and true process cleanup.
+- Actual integrated API + MediaMTX + local destination receiver tests keep all three connections/PIDs while decoded picture changes. This is not a guarantee against network or server failures.
+
 ## 0.10.10-alpha — private Telegram media library imports
 - Optional owner-only Telegram Bot API worker, disabled by default, imports bounded media using the same local validators and persists idempotent receipts.
 - Approved document types remain opaque attachment-only downloads; no embedding, execution, extraction or playback. 20 MB per bot download, 200 retained bot files and 512 MiB aggregate.

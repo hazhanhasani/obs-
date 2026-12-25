@@ -9,6 +9,8 @@ import signal
 import sqlite3
 import subprocess
 import tempfile
+import shutil
+import math
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -24,6 +26,7 @@ from solid_sources import solid_source
 from starlette.middleware.sessions import SessionMiddleware
 from destinations import DestinationSupervisor, init_table
 from telemetry import ProgressTracker
+from live_scene import LiveSceneProgram, ProgramError, ProgramOutputError
 from music import AUDIO_EXT, MAX_AUDIO_BYTES, inspect_audio, validate_music
 from scene import init_scene_db, scene_for, save_scene, remove_scene, is_scene_media_used, scene_command, preflight_scene, validate_scene, validate_text_layers, scene_snapshot_command
 from scene_geometry import canvas_size, CANVAS_PRESETS
@@ -154,6 +157,9 @@ class Controller:
     def __init__(self):
         self.lock = threading.RLock()
         self.processes = {}
+        self.programs = {}
+        self.program_resources = {}
+        self.switch_budget = threading.BoundedSemaphore(1)
         self.next_retry = {}
         self.errors = {}
         self.tracker = ProgressTracker()
@@ -200,11 +206,36 @@ class Controller:
             "-c:a", "aac", "-b:a", "128k", "-f", "flv", target
         ]
 
+    def scene_renderer(self, channel, base_file, override=None):
+        """Stage independent text cache and encode to a private FLV pipe."""
+        directory=Path(tempfile.mkdtemp(prefix="scene-render-",dir=DATA))
+        cleanup=lambda:shutil.rmtree(directory,ignore_errors=True)
+        try:
+            cmd=scene_command(connect,channel,base_file,MEDIA,"pipe:1",directory,scene_override=override)
+            # Fixed stereo AAC and FLV headers for compatible live cutovers.
+            cmd=cmd[:-3]+["-ac","2","-flvflags","no_duration_filesize","-flush_packets","1"]+cmd[-3:]
+            fps=int(cmd[cmd.index("-r")+1])
+            return cmd,cleanup,math.ceil(1000/fps)
+        except BaseException:
+            cleanup()
+            raise
+
+    def scene_egress(self,channel):
+        return ["ffmpeg","-nostdin","-hide_banner","-loglevel","warning",
+                "-nostats","-stats_period","5","-progress","pipe:1","-f","flv","-i","pipe:0",
+                "-map","0:v:0","-map","0:a:0","-c","copy","-rw_timeout","15000000",
+                "-f","flv","-flvflags","no_duration_filesize","rtmp://mediamtx:1935/"+channel]
+
     def stop(self, channel):
         with self.lock:
             process = self.processes.pop(channel, None)
             self.tracker.detach(channel, process.pid if process else None)
             self.resource_processes.pop(channel, None)
+            self.program_resources.pop(channel,None)
+            program=self.programs.pop(channel,None)
+            if program is not None:
+                program.close()
+                return
             if process is not None and process.poll() is None:
                 try:
                     os.killpg(process.pid, signal.SIGTERM)
@@ -236,6 +267,10 @@ class Controller:
             for channel in list(self.processes):
                 if channel not in enabled:
                     self.stop(channel)
+                elif channel in self.programs and (self.programs[channel].closed.is_set() or self.processes[channel].poll() is not None):
+                    self.stop(channel)
+                    self.errors[channel]="مسیر برنامه قطع شد؛ بازیابی خودکار فعال است."
+                    self.next_retry[channel]=time.monotonic()+8
                 elif self.processes[channel].poll() is not None:
                     finished = self.processes.pop(channel)
                     self.tracker.detach(channel, finished.pid)
@@ -249,17 +284,28 @@ class Controller:
                 if channel in self.processes or time.monotonic() < self.next_retry.get(channel, 0):
                     continue
                 try:
-                    cmd = self.command(row)
-                    # FFmpeg -progress emits bounded machine-readable records.
-                    # A reader thread drains stdout; stderr remains in FFmpeg logs.
-                    cmd = [cmd[0], "-nostats", "-stats_period", "5",
-                           "-progress", "pipe:1", *cmd[1:]]
                     log_path = DATA / ("ffmpeg-" + channel + ".log")
                     with log_path.open("ab") as log:
-                        proc = subprocess.Popen(
-                            cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=log, start_new_session=True, close_fds=True
-                        )
+                        if row["mode"]=="scene":
+                            cmd,cleanup,interval=self.scene_renderer(channel,row["file"])
+                            try:
+                                program=LiveSceneProgram(cmd,self.scene_egress(channel),
+                                                         stderr=log,cleanup=cleanup,frame_interval_ms=interval)
+                            except BaseException:
+                                cleanup()
+                                raise
+                            self.programs[channel]=program
+                            proc=program.egress
+                        else:
+                            cmd = self.command(row)
+                            # Progress stdout is text except in scene renderer,
+                            # where it belongs to the independent FLV egress.
+                            cmd = [cmd[0], "-nostats", "-stats_period", "5",
+                                   "-progress", "pipe:1", *cmd[1:]]
+                            proc = subprocess.Popen(
+                                cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=log, start_new_session=True, close_fds=True
+                            )
                     self.processes[channel] = proc
                     self.tracker.attach(channel, proc)
                     try:
@@ -269,6 +315,8 @@ class Controller:
                     except (psutil.NoSuchProcess, psutil.AccessDenied):
                         self.resource_processes.pop(channel, None)
                     self.errors.pop(channel, None)
+                except ProgramError:
+                    self.errors[channel]="آماده‌سازی مسیر پیوسته صحنه ناموفق بود."
                 except (ValueError, OSError) as error:
                     self.errors[channel] = str(error)
                 self.next_retry[channel] = time.monotonic() + 8
@@ -276,13 +324,33 @@ class Controller:
     def state(self, channel):
         with self.lock:
             process = self.processes.get(channel)
-            running = process is not None and process.poll() is None
+            program=self.programs.get(channel)
+            running = process is not None and process.poll() is None and (program is None or not program.closed.is_set())
             encoder = self.tracker.snapshot(
                 channel, process.pid if process else None, running
             )
             encoder["cpu_percent"] = None
             encoder["memory_mb"] = None
-            if running:
+            if running and program is not None:
+                resources=self.program_resources.setdefault(channel,{})
+                pids=program.resource_pids()
+                for pid in set(resources)-set(pids):resources.pop(pid,None)
+                cpu=[]; memory=[]
+                for pid in pids:
+                    try:
+                        if pid not in resources:
+                            resource=psutil.Process(pid)
+                            resource.cpu_percent(interval=None)
+                            resources[pid]=resource
+                        else:
+                            resource=resources[pid]
+                            cpu.append(resource.cpu_percent(interval=None))
+                        memory.append(resource.memory_info().rss)
+                    except (psutil.NoSuchProcess,psutil.AccessDenied,psutil.ZombieProcess):
+                        resources.pop(pid,None)
+                if cpu:encoder["cpu_percent"]=round(sum(cpu),1)
+                if memory:encoder["memory_mb"]=round(sum(memory)/1048576,1)
+            elif running:
                 resource = self.resource_processes.get(channel)
                 if resource is not None and resource.pid == process.pid:
                     try:
@@ -1171,33 +1239,117 @@ def get_scene(request: Request, channel: str):
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
+def effective_scene(saved,body):
+    """Canonical complete scene, keeping omitted legacy fields unchanged."""
+    return LibrarySceneInput(
+        base_file=body.base_file,
+        canvas_preset=body.canvas_preset or saved["canvas_preset"],
+        output_profile=body.output_profile or saved["output_profile"],
+        audio_base_enabled=saved["audio_base_enabled"] if body.audio_base_enabled is None else body.audio_base_enabled,
+        audio_base_gain_db=saved["audio_base_gain_db"] if body.audio_base_gain_db is None else body.audio_base_gain_db,
+        music=saved["music"] if body.music is None else body.music,
+        layers=body.layers,
+        text_layers=saved["text_layers"] if body.text_layers is None else body.text_layers,
+    )
+
+
+def candidate_override(candidate,kinds):
+    return {"media":[{**layer.model_dump(),"kind":"color" if layer.source_color is not None else kinds[layer.media_file]}
+                     for layer in candidate.layers],
+            "text_layers":[item.model_dump() for item in candidate.text_layers],
+            "canvas_preset":candidate.canvas_preset,"output_profile":candidate.output_profile,
+            "audio_base_enabled":candidate.audio_base_enabled,"audio_base_gain_db":candidate.audio_base_gain_db,
+            "music":candidate.music.model_dump()}
+
+
+def persist_complete_scene(channel,candidate,transaction=None):
+    return save_scene(connect,channel,candidate.base_file,candidate.layers,candidate.text_layers,
+                      candidate.canvas_preset,candidate.audio_base_enabled,candidate.audio_base_gain_db,
+                      candidate.output_profile,candidate.music,transaction=transaction)
+
+
 @app.put("/api/channels/{channel}/scene")
 def update_scene(request: Request, channel: str, body: SceneInput):
     authorize(request, unsafe=True)
+    stage=None;program=None;cleanup=None;budget=False;activated=False
     try:
-        # Check channel identity before resolving files or rendering expensive fonts.
-        saved = scene_for(connect, channel)
-        # Validate external files, fonts, timing and FFmpeg filter generation
-        # before saving the scene or stopping the currently running publisher.
-        preset = body.canvas_preset or saved["canvas_preset"]
+        saved=scene_for(connect,channel)
+        candidate=effective_scene(saved,body)
+        old=LibrarySceneInput.model_validate(saved)
+        if saved["mode"]=="scene" and candidate.model_dump()==old.model_dump():
+            with controller.lock:
+                if scene_for(connect,channel)!=saved:
+                    raise HTTPException(409,"صحنه هم‌زمان تغییر کرده است؛ دوباره بررسی کنید.")
+                return {"ok":True,"scene":saved,"program_update":"unchanged"}
+        kinds=validate_scene(connect,candidate.base_file,candidate.layers)
         with connect() as db:
-            music=validate_music(db,body.music if body.music is not None else saved["music"])
-        preflight_scene(MEDIA, body.base_file, body.layers, body.text_layers, preset,
-                        body.output_profile or saved["output_profile"],music)
-        save_scene(connect, channel, body.base_file, body.layers, body.text_layers,
-                   body.canvas_preset, body.audio_base_enabled, body.audio_base_gain_db, body.output_profile, body.music)
+            music=validate_music(db,candidate.music)
+        preflight_scene(MEDIA,candidate.base_file,candidate.layers,candidate.text_layers,
+                        candidate.canvas_preset,candidate.output_profile,music)
+        with controller.lock:
+            if scene_for(connect,channel)!=saved:
+                raise HTTPException(409,"صحنه هم‌زمان تغییر کرده است؛ دوباره بررسی کنید.")
+            running=controller.state(channel)["running"]
+            if not running:
+                persist_complete_scene(channel,candidate)
+                if saved["desired"]:
+                    controller.next_retry.pop(channel,None)
+                    controller.reconcile()
+                return {"ok":True,"scene":scene_for(connect,channel),"program_update":"saved"}
+            program=controller.programs.get(channel)
+            if saved["mode"]!="scene" or program is None:
+                raise HTTPException(409,"تغییر نوع منبع در پخش فعال مجاز نیست؛ پخش قبلی برقرار است. صحنه را به‌عنوان پیش‌نویس ذخیره کنید.")
+            if candidate.canvas_preset!=saved["canvas_preset"] or candidate.output_profile!=saved["output_profile"]:
+                raise HTTPException(409,"تغییر قالب یا پروفایل در پخش زنده مجاز نیست؛ صحنهٔ قبلی برقرار است.")
+            if not controller.switch_budget.acquire(blocking=False):
+                raise HTTPException(429,"تعویض صحنهٔ دیگری در حال آماده‌سازی است.")
+            budget=True
+        # Stage candidate outside controller lock, leaving current program and
+        # all destination supervisors responsive while it prepares.
+        cmd,cleanup,_=controller.scene_renderer(channel,candidate.base_file,candidate_override(candidate,kinds))
+        with (DATA / ("ffmpeg-"+channel+".log")).open("ab") as log:
+            stage=program.prepare(cmd,stderr=log,cleanup=cleanup)
+        with controller.lock:
+            if controller.programs.get(channel) is not program or scene_for(connect,channel)!=saved or not controller.state(channel)["running"]:
+                raise HTTPException(409,"برنامه یا صحنه هنگام آماده‌سازی تغییر کرد؛ درخواست را دوباره اجرا کنید.")
+            # Keep the old persisted scene until actual cutover succeeds. An
+            # uncommitted SQLite transaction rolls back on rejection/crash.
+            with connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                persist_complete_scene(channel,candidate,transaction=db)
+                program.activate(stage)
+                activated=True
+            return {"ok":True,"scene":scene_for(connect,channel),"program_update":"switched"}
     except LookupError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+        raise HTTPException(404,str(error)) from error
+    except ProgramOutputError as error:
+        # The bridge may already have started writing the cut; do not describe
+        # this as a successful rollback. Persisted transaction was rolled back,
+        # recovery explicitly restarts the old program if output failed.
+        with controller.lock:
+            if program is not None and controller.programs.get(channel) is program:
+                controller.stop(channel)
+                controller.next_retry[channel]=time.monotonic()+3
+        raise HTTPException(503,"مسیر خروجی هنگام تغییر صحنه دچار خطا شد؛ بازیابی برنامهٔ قبلی فعال است.") from error
+    except ProgramError as error:
+        raise HTTPException(409,"صحنه با پخش فعلی سازگار نیست یا آماده نشد؛ برنامهٔ قبلی برقرار است.") from error
+    except sqlite3.Error as error:
+        if activated:
+            with controller.lock:
+                if controller.programs.get(channel) is program:
+                    controller.stop(channel)
+                    controller.next_retry[channel]=time.monotonic()+3
+        raise HTTPException(503,"ذخیرهٔ صحنه ناموفق بود؛ وضعیت برنامه را بررسی کنید.") from error
     except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(422,str(error)) from error
     except OSError as error:
-        raise HTTPException(status_code=422, detail="آماده‌سازی صحنه ناموفق بود؛ پخش قبلی حفظ شد.") from error
-    # Rebuild the encoder only when the operator explicitly saves the scene.
-    # Channel desired-state and destination configurations remain preserved.
-    controller.stop(channel)
-    controller.next_retry.pop(channel, None)
-    controller.reconcile()
-    return {"ok": True, "scene": scene_for(connect, channel)}
+        raise HTTPException(422,"آماده‌سازی صحنه ناموفق بود؛ پخش قبلی حفظ شد.") from error
+    finally:
+        if program is not None and stage is not None and not activated:
+            program.cancel(stage)
+        elif stage is None and cleanup is not None:
+            cleanup()
+        if budget:controller.switch_budget.release()
 
 
 
