@@ -876,6 +876,11 @@ def delete_media(request: Request, media_id: int):
 
 
 class SceneLayerInput(BaseModel):
+    rotation: int = Field(default=0, ge=0, le=270, multiple_of=90)
+    crop_left: int = Field(default=0, ge=0, le=45)
+    crop_top: int = Field(default=0, ge=0, le=45)
+    crop_right: int = Field(default=0, ge=0, le=45)
+    crop_bottom: int = Field(default=0, ge=0, le=45)
     brightness: int = Field(default=100, ge=0, le=200)
     contrast: int = Field(default=100, ge=0, le=200)
     saturation: int = Field(default=100, ge=0, le=200)

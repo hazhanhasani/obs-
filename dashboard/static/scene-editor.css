@@ -214,3 +214,14 @@
 .scene-filter-panel{margin-block:12px;padding:12px;border:1px solid var(--border,#34455b);border-radius:12px}
 .scene-filter-panel summary{cursor:pointer;font-weight:600;margin-block-end:8px}
 .scene-filter-panel .audio-toggle{display:flex;align-items:center;gap:8px;margin-block:8px}
+
+/* Source transforms stay inside the existing unrotated selection rectangle.
+   Container units keep the inner rotated axes synchronized during drag/zoom. */
+.scene-media-box{position:absolute;inset:0;container-type:size;overflow:hidden;pointer-events:none;direction:ltr}
+.scene-media-transform{position:absolute;left:50%;top:50%;container-type:size;overflow:hidden}
+.scene-crop-window{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);overflow:hidden;visibility:hidden}
+.scene-crop-window[data-ready="true"]{visibility:visible}
+.scene-crop-window[data-fit="contain"]{width:min(100cqw,calc(100cqh * var(--crop-ratio)));height:min(100cqh,calc(100cqw * var(--crop-inverse)))}
+.scene-crop-window[data-fit="cover"]{width:max(100cqw,calc(100cqh * var(--crop-ratio)));height:max(100cqh,calc(100cqw * var(--crop-inverse)))}
+.scene-crop-window[data-fit="stretch"]{width:100cqw;height:100cqh}
+.scene-item .scene-cropped-image{position:absolute;object-fit:fill;max-width:none;max-height:none;border-radius:0}

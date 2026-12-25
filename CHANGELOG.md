@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — source crop and rotation
+- Bounded four-edge source crops and clockwise quarter-turn rotation with independent reset, undo and persistence.
+- Maintain unrotated selection handles and source fit; shared actual FFmpeg composition graph.
+- Real asymmetric RGBA pixel and browser geometry verification.
+
 ## Unreleased — scene output profiles
 - Per-scene server, balanced and economy presets with compatible composition frame rate, bitrate caps, and two-second keyframes.
 - Additive persistence, undo and named scenes; no additional encoder.

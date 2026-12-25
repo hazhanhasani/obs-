@@ -365,6 +365,18 @@
                 <div><label class="field-label" for="scene-duration">مدت نمایش (۰=دائمی)</label><input id="scene-duration" class="field" type="number" min="0" max="3600" step="0.5" value="0"></div>
                 <div><label class="field-label" for="scene-repeat">تکرار هر چند ثانیه (۰=خیر)</label><input id="scene-repeat" class="field" type="number" min="0" max="3600" step="0.5" value="0"></div>
               </div>
+              <details id="scene-source-transform" class="scene-filter-panel" hidden>
+                <summary>چرخش و برش منبع تصویر</summary>
+                <div class="scene-property-grid">
+                  <div><label class="field-label" for="scene-source-rotation">چرخش ساعتگرد</label><select class="field" id="scene-source-rotation"><option value="0">۰ درجه</option><option value="90">۹۰ درجه</option><option value="180">۱۸۰ درجه</option><option value="270">۲۷۰ درجه</option></select></div>
+                  <div><label class="field-label" for="scene-source-crop_left">برش چپ (%)</label><input id="scene-source-crop_left" class="field" type="number" min="0" max="45" step="1" value="0"></div>
+                  <div><label class="field-label" for="scene-source-crop_top">برش بالا (%)</label><input id="scene-source-crop_top" class="field" type="number" min="0" max="45" step="1" value="0"></div>
+                  <div><label class="field-label" for="scene-source-crop_right">برش راست (%)</label><input id="scene-source-crop_right" class="field" type="number" min="0" max="45" step="1" value="0"></div>
+                  <div><label class="field-label" for="scene-source-crop_bottom">برش پایین (%)</label><input id="scene-source-crop_bottom" class="field" type="number" min="0" max="45" step="1" value="0"></div>
+                </div>
+                <button type="button" class="mini-action" id="scene-source-reset">بازنشانی چرخش و برش</button>
+                <p class="muted">برش از اضلاع اصلی منبع، سپس چرخش در کادر موجود اعمال می‌شود. ابعاد کادر و دستگیره‌ها ثابت می‌مانند؛ برای تغییر کادر، از جاگذاری خودکار استفاده کنید.</p>
+              </details>
               <details id="scene-media-filters" class="scene-filter-panel" hidden>
                 <summary>اصلاح رنگ و جهت تصویر</summary>
                 <div class="scene-property-grid">
