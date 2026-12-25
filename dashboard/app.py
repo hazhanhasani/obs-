@@ -34,6 +34,8 @@ import recordings
 import ingest
 import viewer
 import event_log
+import telegram_library
+from telegram_ingest import TelegramImporter, Retryable
 from PIL import Image, UnidentifiedImageError
 
 ROOT = Path(__file__).resolve().parent
@@ -87,6 +89,7 @@ def init_db():
         ingest.init(db)
         viewer.init(db)
         event_log.init(db)
+        telegram_library.init(db)
         db.execute("INSERT OR IGNORE INTO channels(id,name,created) VALUES('main','کانال اصلی',?)", (int(time.time()),))
 
 class ChannelNew(BaseModel):
@@ -104,9 +107,14 @@ class Credentials(BaseModel):
     password: str
 
 def validate_media(path: Path):
+    # Do not auto-probe a playlist or remote protocol masquerading as video.
+    formats = {".mp4":"mov", ".mov":"mov", ".mkv":"matroska"}
+    fmt = formats.get(path.suffix.lower())
+    if fmt is None:
+        raise ValueError("فرمت ویدئو معتبر نیست.")
     try:
         raw = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries",
+            ["ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-f", fmt, "-show_entries",
              "stream=codec_type,codec_name:format=duration",
              "-of", "json", str(path)],
             capture_output=True, text=True, timeout=30, check=True
@@ -318,6 +326,24 @@ destination_manager = DestinationSupervisor(connect, SECRET, controller.state, D
 failed_logins = {}
 login_lock = threading.Lock()
 
+def import_telegram_media(path, filename, kind, source_id):
+    telegram_library.store(connect, MEDIA, inspect_media, media_upload_limit,
+                           VALID_EXT, path, filename, kind, source_id)
+
+def make_telegram_importer():
+    if os.getenv("TELEGRAM_IMPORT_ENABLED", "false").lower() != "true":
+        return None
+    try:
+        token = os.getenv("TELEGRAM_BOT_TOKEN", "")
+        owner = os.getenv("TELEGRAM_OWNER_ID", "")
+        if not re.fullmatch(r"[1-9][0-9]{0,15}", owner):
+            return None
+        return TelegramImporter(token, int(owner), DATA / "telegram-staging",
+                                DATA / "telegram-offset.json", import_telegram_media)
+    except (ValueError, OSError, Retryable):
+        # Never expose or log bot token, path, or exception text.
+        return None
+
 @asynccontextmanager
 async def lifespan(app):
     init_db()
@@ -328,10 +354,23 @@ async def lifespan(app):
     recording_manager.init()
     controller.start()
     destination_manager.start()
-    yield
-    destination_manager.shutdown()
-    controller.shutdown()
-    recording_manager.shutdown()
+    bot = make_telegram_importer()
+    bot_stop = threading.Event()
+    bot_thread = None
+    app.state.telegram_import_enabled = bot is not None
+    if bot is not None:
+        bot_thread = threading.Thread(target=bot.run,args=(bot_stop,),name="telegram-import",daemon=True)
+        bot_thread.start()
+    try:
+        yield
+    finally:
+        bot_stop.set()
+        if bot_thread is not None:
+            await asyncio.to_thread(bot_thread.join, 2)
+        app.state.telegram_import_enabled = False
+        destination_manager.shutdown()
+        controller.shutdown()
+        recording_manager.shutdown()
 
 app = FastAPI(title="StreamCore", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.add_middleware(
@@ -454,7 +493,8 @@ def overview():
         "destinations": destination_manager.public_rows(),
         "recording": recording_manager.public(),
         "system": {"cpu": cpu, "ram": ram, "total_ram": round(psutil.virtual_memory().total / 1024**3, 1)},
-        "limits": {"max_upload_mb": MAX_MB, "max_image_mb": 12, "max_audio_mb": min(MAX_MB,128), "ingest_enabled": ingest_manager.enabled},
+        "limits": {"max_upload_mb": MAX_MB, "max_image_mb": 12, "max_audio_mb": min(MAX_MB,128), "ingest_enabled": ingest_manager.enabled,
+                   "telegram_import_enabled": getattr(app.state,"telegram_import_enabled",False)},
         "time": int(time.time())
     }
 
@@ -948,6 +988,19 @@ async def upload(request: Request, file: UploadFile = File(...)):
         await file.close()
 
 
+@app.get("/api/media/{media_id}/download")
+def download_media(request: Request, media_id: int):
+    authorize(request)
+    with connect() as db:
+        row = db.execute("SELECT file,name FROM media WHERE id=?",(media_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404,detail="فایل پیدا نشد.")
+    path = (MEDIA / row["file"]).resolve()
+    if not path.is_relative_to(MEDIA) or not path.is_file():
+        raise HTTPException(status_code=404,detail="فایل وجود ندارد.")
+    return FileResponse(path,media_type="application/octet-stream",filename=row["name"],
+                        content_disposition_type="attachment",headers={"Cache-Control":"no-store"})
+
 @app.delete("/api/media/{media_id}")
 def delete_media(request: Request, media_id: int):
     authorize(request, unsafe=True)
@@ -1272,7 +1325,7 @@ def media_poster(request: Request, media_id: int):
     if row["kind"] == "image":
         return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
     if row["kind"] != "video":
-        raise HTTPException(status_code=422, detail="فایل صوتی تصویر بندانگشتی ندارد.")
+        raise HTTPException(status_code=422, detail="این نوع فایل تصویر بندانگشتی ندارد.")
     thumbnail_dir = DATA / "posters"
     thumbnail_dir.mkdir(parents=True, exist_ok=True)
     thumbnail = thumbnail_dir / (path.stem + ".jpg")

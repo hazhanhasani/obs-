@@ -27,6 +27,10 @@ subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=320
 subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=440:sample_rate=48000","-t","0.2","-c:a","libmp3lame",str(app.MEDIA/"tone.mp3")],check=True)
 app.init_db()
 app.init_scene_db(app.connect)
+# Same validated bot-library callback used by production, without a token.
+document=Path(root.name)/"telegram-note.txt"
+document.write_bytes(b"private inert document fixture")
+app.import_telegram_media(document,"Telegram note.txt","document","telegram:111111:1")
 with app.connect() as db:
     db.execute("INSERT INTO media(name,file,bytes,kind,created) VALUES('Logo','logo.png',100,'image',0)")
     db.execute("INSERT INTO media(name,file,bytes,kind,created) VALUES('Black','black.mp4',100,'video',0)")

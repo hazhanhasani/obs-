@@ -7,13 +7,13 @@
   <meta name="description" content="StreamCore server-side live streaming control center">
   <title>StreamCore | کنترل پخش زنده</title>
   <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/font/bootstrap-icons.min.css?v=1.11.3">
-  <link rel="stylesheet" href="/assets/styles.css?v=0.10.9">
-  <link rel="stylesheet" href="/assets/scene-editor.css?v=0.10.9-studio">
+  <link rel="stylesheet" href="/assets/styles.css?v=0.10.10">
+  <link rel="stylesheet" href="/assets/scene-editor.css?v=0.10.10-studio">
   <script src="/assets/vendor/hls/hls.min.js?v=1.6.15" defer></script>
   <script src="/assets/program-meter.js?v=1" defer></script>
-  <script src="/assets/app.js?v=0.10.9" defer></script>
+  <script src="/assets/app.js?v=0.10.10" defer></script>
   <script src="/assets/scene-transform.js?v=0.9.1" defer></script>
-  <script src="/assets/scene-editor.js?v=0.10.9-studio" defer></script>
+  <script src="/assets/scene-editor.js?v=0.10.10-studio" defer></script>
 </head>
 <body>
 <section id="login-page" class="login-page" hidden>
@@ -48,7 +48,7 @@
     </nav>
     <div class="sidebar-footer">
       <div class="small-online"><span class="dot green"></span> سرویس مستقل روی VPS</div>
-      <small>نسخه آزمایشی v0.10.9</small>
+      <small>نسخه آزمایشی v0.10.10</small>
     </div>
   </aside>
 
@@ -506,7 +506,7 @@
           </div>
         </div>
       </section>
-      <section data-view="media" hidden><div class="section-title"><div><p class="eyebrow">MEDIA MANAGER</p><h2>کتابخانه رسانه</h2></div></div><div class="panel upload-panel"><div class="upload-icon"><i class="bi bi-cloud-arrow-up"></i></div><h3>بارگذاری رسانه روی سرور</h3><p>ویدئو H.264، تصویر PNG/JPG/WebP و فایل صوتی MP3/WAV/M4A/AAC/OGG/OPUS/FLAC؛ رسانه روی VPS ذخیره می‌شود.</p><form id="upload-form"><input type="file" id="media-file" accept=".mp4,.mkv,.mov,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac" required><button type="submit" class="primary" id="upload-btn"><i class="bi bi-upload"></i> بارگذاری فایل</button></form><div class="upload-progress" id="upload-progress-wrap" hidden><div class="upload-progress-label"><span id="upload-phase">در حال ارسال فایل</span><strong id="upload-percent">۰٪</strong></div><progress id="upload-progress" value="0" max="100"></progress><button id="upload-cancel" type="button" class="mini-action danger">لغو آپلود</button></div><p class="hint" id="upload-result" aria-live="polite"></p></div><div class="panel"><div class="panel-heading"><h3>فایل‌های موجود</h3><span id="media-count"></span></div><div class="table-wrap"><table><thead><tr><th>نام فایل</th><th>زمان</th><th>حجم</th><th>عملیات</th></tr></thead><tbody id="media-library"></tbody></table></div></div></section>
+      <section data-view="media" hidden><div class="section-title"><div><p class="eyebrow">MEDIA MANAGER</p><h2>کتابخانه رسانه</h2></div></div><div class="panel upload-panel"><div class="upload-icon"><i class="bi bi-cloud-arrow-up"></i></div><h3>بارگذاری رسانه روی سرور</h3><p>ویدئو H.264، تصویر PNG/JPG/WebP و فایل صوتی MP3/WAV/M4A/AAC/OGG/OPUS/FLAC؛ رسانه روی VPS ذخیره می‌شود.</p><form id="upload-form"><input type="file" id="media-file" accept=".mp4,.mkv,.mov,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac" required><button type="submit" class="primary" id="upload-btn"><i class="bi bi-upload"></i> بارگذاری فایل</button></form><div class="upload-progress" id="upload-progress-wrap" hidden><div class="upload-progress-label"><span id="upload-phase">در حال ارسال فایل</span><strong id="upload-percent">۰٪</strong></div><progress id="upload-progress" value="0" max="100"></progress><button id="upload-cancel" type="button" class="mini-action danger">لغو آپلود</button></div><p class="hint" id="upload-result" aria-live="polite"></p><p class="hint" id="telegram-import-status">ورودی فایل از تلگرام: پیکربندی نشده</p></div><div class="panel"><div class="panel-heading"><h3>فایل‌های موجود</h3><span id="media-count"></span></div><div class="table-wrap"><table><thead><tr><th>نام فایل</th><th>زمان</th><th>حجم</th><th>عملیات</th></tr></thead><tbody id="media-library"></tbody></table></div></div></section>
 
       <section data-view="system" hidden><div class="section-title"><div><p class="eyebrow">SERVER OPERATIONS</p><h2>وضعیت سیستم</h2></div></div><div class="system-grid"><div class="panel"><h3>اطلاعات اجرا</h3><div class="info-row"><span>Media Engine</span><b>FFmpeg + MediaMTX</b></div><div class="info-row"><span>Streaming Delivery</span><b>HLS via Caddy</b></div><div class="info-row"><span>کنترل مدیریت</span><b>Session + CSRF</b></div><div class="info-row"><span>منابع و وضعیت کانال‌ها</span><b>SQLite / VPS</b></div></div><div class="panel"><h3>ملاحظات انتشار</h3><p class="system-text">پخش به‌صورت پیش‌فرض عمومی است؛ برای محتوای خصوصی، دسترسی دعوت‌شده را در کنترل کانال فعال کنید. برای HTTPS، دامنه را در فایل env تنظیم کنید.</p><p class="system-text">این داشبورد برای کنترل واقعی کانال‌هاست؛ زمان‌بندی یک‌باره، ضبط خصوصی، بافر بازپخش و مدیریت خروجی‌های چندمقصدی در این نسخه آزمایشی فعال است.</p></div></div><section class="panel encoder-detail-panel">
   <div class="panel-heading"><h3><i class="bi bi-activity"></i> سلامت پردازش کانال‌ها</h3><span class="caption-mini">بروزرسانی هر ۵ ثانیه</span></div>

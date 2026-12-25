@@ -9,7 +9,7 @@ before(async()=>{
  const port=await new Promise(resolve=>{const s=net.createServer();s.listen(0,"127.0.0.1",()=>{const p=s.address().port;s.close(()=>resolve(p));});});
  url="http://127.0.0.1:"+port;server=spawn(process.env.PYTHON||"python",["tests/scene_browser_server.py",String(port)]);
  server.stderr.on("data",d=>serverLog+=d);
- for(let i=0;i<100;i++){if(server.exitCode!==null)throw Error(serverLog);try{if((await fetch(url+"/health")).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));if(i===99)throw Error(serverLog);}
+ for(let i=0;i<300;i++){if(server.exitCode!==null)throw Error(serverLog);try{if((await fetch(url+"/health")).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));if(i===299)throw Error("Fixture did not become healthy: "+serverLog);}
  browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:["--no-sandbox","--disable-dev-shm-usage"]});
 });
 after(async()=>{await browser?.close();server?.kill();});
@@ -883,5 +883,40 @@ test("dashboard loads HLS and icon font without any third-party network",async()
  assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
  const csp=response.headers()["content-security-policy"];
  assert.ok(!csp.includes("cdn.jsdelivr.net"));assert.ok(csp.includes("worker-src 'self' blob:"));
+ await context.close();
+});
+
+
+test("private Telegram document downloads as an attachment and is never a playback source",async()=>{
+ const context=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true});
+ const page=await context.newPage(),errors=[];
+ page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ const data=await page.evaluate(async()=>await(await fetch("/api/overview")).json());
+ const doc=data.media.find(m=>m.name==="Telegram note.txt");
+ assert.equal(doc.kind,"document");
+ await page.locator('[data-page="media"]').click();
+ const row=page.locator("#media-library tr").filter({hasText:"Telegram note.txt"});
+ await row.waitFor();
+ assert.equal(await row.locator("[data-use],[data-go-scene],[data-go-music]").count(),0);
+ assert.ok((await row.textContent()).includes("سند"));
+ const downloaded=page.waitForEvent("download");
+ await row.locator('a[download]').click();
+ const download=await downloaded;
+ assert.equal(download.suggestedFilename(),"Telegram note.txt");
+ const chunks=[];
+ for await(const chunk of await download.createReadStream())chunks.push(chunk);
+ assert.equal(Buffer.concat(chunks).toString(),"private inert document fixture");
+ await page.locator('[data-page="dashboard"]').click();
+ await page.locator("#source-select").selectOption("file");
+ assert.equal(await page.locator("#media-select option").filter({hasText:"Telegram note.txt"}).count(),0);
+ const waitScene=page.waitForResponse(r=>r.url().endsWith("/api/channels/main/scene"));
+ await page.locator('[data-page="scene"]').click();await waitScene;
+ for(const id of ["scene-media","scene-base","scene-music-file"]){
+   assert.equal(await page.locator("#"+id+" option").filter({hasText:"Telegram note.txt"}).count(),0);
+ }
+ assert.deepEqual(errors,[]);
  await context.close();
 });

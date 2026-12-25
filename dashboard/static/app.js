@@ -282,14 +282,19 @@ function uploadMediaFile(file){
 }
 
 function renderMedia(media){
-  const displayType=m=>m.kind==="image"?"تصویر":m.kind==="audio"?"صوت · "+duration(m.duration):duration(m.duration);
-  const icon=m=>m.kind==="image"?"bi-image":m.kind==="audio"?"bi-music-note-beamed":"bi-film";
-  const action=m=>m.kind==="audio"?'<button class="mini-action" data-go-music>انتخاب در میکسر صدا</button>':m.kind==="image"
+  const telegramStatus=$("telegram-import-status");
+  if(telegramStatus)telegramStatus.textContent=state.overview?.limits?.telegram_import_enabled
+    ?"ورودی خصوصی تلگرام: پیکربندی شده · فایل‌ها پس از دریافت در کتابخانه ظاهر می‌شوند (حداکثر ۲۰ مگابایت)"
+    :"ورودی خصوصی تلگرام: غیرفعال · راه‌اندازی از طریق تنظیمات خصوصی سرور";
+  const displayType=m=>m.kind==="document"?"سند (فقط دانلود)":m.kind==="image"?"تصویر":m.kind==="audio"?"صوت · "+duration(m.duration):duration(m.duration);
+  const icon=m=>m.kind==="document"?"bi-file-earmark":m.kind==="image"?"bi-image":m.kind==="audio"?"bi-music-note-beamed":"bi-film";
+  const download=m=>'<a class="mini-action" href="/api/media/'+esc(m.id)+'/download" download>دانلود</a>';
+  const action=m=>m.kind==="document"?download(m):m.kind==="audio"?'<button class="mini-action" data-go-music>انتخاب در میکسر صدا</button>':m.kind==="image"
     ?'<button class="mini-action" data-go-scene>افزودن به صحنه</button>'
     :'<button class="mini-action" data-use="'+esc(m.file)+'">انتخاب برای کانال</button>';
   const html=media.slice(0,6).map(m=>'<tr><td><span class="media-name"><span class="media-thumb"><i class="bi '+icon(m)+'"></i></span>'+esc(m.name)+'</span></td><td>'+displayType(m)+'</td><td dir="ltr">'+size(m.bytes)+'</td><td>'+action(m)+'</td></tr>').join("");
   $("media-queue").innerHTML=html;$("media-empty").hidden=media.length>0;
-  $("media-library").innerHTML=media.map(m=>'<tr><td>'+esc(m.name)+'</td><td>'+displayType(m)+'</td><td dir="ltr">'+size(m.bytes)+'</td><td>'+action(m)+' <button class="mini-action danger" data-remove-media="'+m.id+'">حذف</button></td></tr>').join("") || '<tr><td colspan="4" class="empty-state">هیچ رسانه‌ای موجود نیست.</td></tr>';
+  $("media-library").innerHTML=media.map(m=>'<tr><td><span class="media-name"><span class="media-thumb"><i class="bi '+icon(m)+'"></i></span>'+esc(m.name)+'</span></td><td>'+displayType(m)+'</td><td dir="ltr">'+size(m.bytes)+'</td><td>'+action(m)+(m.kind!=="document"?' '+download(m):"")+' <button class="mini-action danger" data-remove-media="'+m.id+'">حذف</button></td></tr>').join("") || '<tr><td colspan="4" class="empty-state">هیچ رسانه‌ای موجود نیست.</td></tr>';
   $("media-count").textContent=fa(media.length)+" رسانه";
 }
 function renderDestinations(destinations, channels){
