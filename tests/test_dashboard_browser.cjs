@@ -858,3 +858,25 @@ for(const width of [390,1440,1920])test("studio workbench keeps preview, sources
  await page.waitForFunction(()=>!window.StreamCoreScene.hasUnsaved());
  assert.deepEqual(errors,[]);await context.close();
 });
+
+test("dashboard loads HLS and icon font without any third-party network",async()=>{
+ const context=await browser.newContext({viewport:{width:390,height:900}});
+ const page=await context.newPage();const external=[],errors=[];
+ page.on("pageerror",e=>errors.push(e.message));
+ await page.route("**/*",route=>{
+   if(new URL(route.request().url()).origin!==url){external.push(new URL(route.request().url()).origin);return route.abort();}
+   return route.continue();
+ });
+ const response=await page.goto(url);await page.locator("#login-page").waitFor({state:"visible"});
+ const assets=await page.evaluate(async()=>{
+   await document.fonts.ready;
+   return {hlsVersion:window.Hls?.version,iconFont:document.fonts.check('16px bootstrap-icons'),
+     loaded: [...document.fonts].some(font=>font.family.replace(/[\"']/g,'')==='bootstrap-icons' && font.status==='loaded')};
+ });
+ assert.equal(assets.hlsVersion,"1.6.15");
+ assert.equal(assets.iconFont,true);assert.equal(assets.loaded,true);
+ assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
+ const csp=response.headers()["content-security-policy"];
+ assert.ok(!csp.includes("cdn.jsdelivr.net"));assert.ok(csp.includes("worker-src 'self' blob:"));
+ await context.close();
+});
