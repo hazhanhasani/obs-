@@ -51,7 +51,7 @@ class SceneUnitTests(unittest.TestCase):
             cmd=scene_command(self.connect,"main","background.mp4",self.root,
                               "rtmp://mediamtx:1935/main")
         self.assertEqual(cmd.count("-stream_loop"),2)
-        self.assertIn("-loop",cmd)
+        self.assertNotIn("-loop",cmd)  # invariant still overlay is decoded once
         self.assertIn("-filter_complex",cmd)
         graph=cmd[cmd.index("-filter_complex")+1]
         self.assertIn("overlay=",graph)
