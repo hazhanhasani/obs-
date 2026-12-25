@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — solid-color source
+- Fileless, editable RGB layers with geometry, opacity, timing, ordering, lock, groups and named scene persistence.
+- Native FFmpeg graph color source; independent input numbering preserves existing audio maps.
+- Shares the existing still-image quota; actual rendered pixels and mixed H264/AAC tests.
+
 ## Unreleased — chroma key
 - Per-media-layer RGB key with adjustable color, similarity and edge softness; preserves original alpha and transparent sizing padding.
 - Bounded static browser preview and real FFmpeg snapshot, additive persistence, named drafts and undo.

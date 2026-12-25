@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 from output_profiles import validate_output_profile, resolve_output_profile
 from media_filters import COLOR_FIELDS, FLIP_FIELDS, color_value, CROP_FIELDS, rotation_value, crop_value, key_settings, MAX_KEY_PIXELS, MAX_KEY_SCENE_PIXELS
+from solid_sources import solid_source
 from scene_geometry import canvas_size, CANVAS_PRESETS, layer_bounds
 from text_effects import (MAX_TEXT_LAYERS, COLOR, check_timing,
                           render_text_layer, effect_filters)
@@ -91,7 +92,8 @@ def init_scene_db(connect):
                               ("key_enabled","INTEGER NOT NULL DEFAULT 0"),
                               ("key_color","TEXT NOT NULL DEFAULT '#00ff00'"),
                               ("key_similarity","INTEGER NOT NULL DEFAULT 10"),
-                              ("key_blend","INTEGER NOT NULL DEFAULT 5"))),
+                              ("key_blend","INTEGER NOT NULL DEFAULT 5"),
+                              ("source_color","TEXT"))),
         ):
             existing = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
             for column, declaration in columns:
@@ -110,7 +112,8 @@ def _source_metadata(item):
     return {**item, "locked": bool(item.get("locked", False)),
             "visible": bool(item.get("visible", True)),
             **({"audio_enabled": bool(item["audio_enabled"])} if "audio_enabled" in item else {}),
-            **{k: bool(item[k]) for k in (*FLIP_FIELDS,"key_enabled") if k in item}}
+            **{k: bool(item[k]) for k in (*FLIP_FIELDS,"key_enabled") if k in item},
+            **({"media_file":None} if item.get("source_color") is not None else {})}
 
 def _validate_stack_ids(layers, texts):
     ids = [l.layer_id for l in [*layers, *(texts or [])] if hasattr(l, "layer_id")]
@@ -123,7 +126,7 @@ def scene_for(connect, channel):
         if row is None:
             raise LookupError("کانال پیدا نشد.")
         layers = [_source_metadata(dict(x)) for x in db.execute(
-            "SELECT layer_id,media_file,x,y,w,h,fit,opacity,effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index,audio_enabled,audio_gain_db,brightness,contrast,saturation,flip_h,flip_v,rotation,crop_left,crop_top,crop_right,crop_bottom,key_enabled,key_color,key_similarity,key_blend "
+            "SELECT layer_id,media_file,x,y,w,h,fit,opacity,effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index,audio_enabled,audio_gain_db,brightness,contrast,saturation,flip_h,flip_v,rotation,crop_left,crop_top,crop_right,crop_bottom,key_enabled,key_color,key_similarity,key_blend,source_color "
             "FROM scene_layers WHERE channel_id=? ORDER BY layer_order", (channel,)
         )]
         text_layers = [_source_metadata(dict(x)) for x in db.execute(
@@ -165,7 +168,8 @@ def validate_scene(connect, base_file, layers):
         raise ValueError("حداکثر ۸ لایه در هر صحنه مجاز است.")
     if len({l.layer_id for l in layers})!=len(layers):
         raise ValueError("شناسه لایه تکراری است.")
-    filenames=([base_file] if base_file else [])+[layer.media_file for layer in layers]
+    colors=[solid_source(layer.model_dump() if hasattr(layer,"model_dump") else vars(layer)) for layer in layers]
+    filenames=([base_file] if base_file else [])+[getattr(layer,"media_file",None) for layer,color in zip(layers,colors) if color is None]
     media={}
     with connect() as db:
         for filename in filenames:
@@ -178,7 +182,7 @@ def validate_scene(connect, base_file, layers):
     if base_file and media[base_file]!="video":
         raise ValueError("پس‌زمینه صحنه باید فایل ویدئویی باشد.")
     vcount=icount=0
-    for l in layers:
+    for l,color in zip(layers,colors):
         # Deliberately allow negative/off-frame coordinates for staging media.
         layer_bounds(l.model_dump() if hasattr(l, "model_dump") else vars(l))
         check_timing(getattr(l, "effect", "none"), getattr(l, "start_sec", 0),
@@ -190,6 +194,9 @@ def validate_scene(connect, base_file, layers):
         rotation_value(getattr(l,"rotation",0))
         for k in CROP_FIELDS: crop_value(getattr(l,k,0))
         key_settings(l.model_dump() if hasattr(l,"model_dump") else vars(l))
+        if color is not None:
+            icount+=1
+            continue
         if getattr(l,"audio_enabled",False) and (media[l.media_file]!="video" or
                 any(getattr(l,k,0) for k in ("start_sec","duration_sec","repeat_sec"))):
             raise ValueError("صدا فقط برای لایه ویدئویی بدون زمان‌بندی قابل فعال‌سازی است.")
@@ -197,7 +204,7 @@ def validate_scene(connect, base_file, layers):
         elif media[l.media_file]=="image":icount+=1
         else: raise ValueError("نوع رسانه نامعتبر است.")
     if vcount>MAX_VIDEO_LAYERS or icount>MAX_IMAGE_LAYERS:
-        raise ValueError("در هر صحنه حداکثر ۳ لایه ویدئویی و ۵ لایه تصویری مجاز است.")
+        raise ValueError("در هر صحنه حداکثر ۳ لایه ویدئویی و ۵ لایه تصویری یا رنگی مجاز است.")
     return media
 
 
@@ -243,9 +250,9 @@ def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_pre
         db.execute("DELETE FROM scene_layers WHERE channel_id=?", (channel,))
         db.executemany(
             "INSERT INTO scene_layers(channel_id,layer_id,media_file,x,y,w,h,fit,opacity,"
-            "effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index,audio_enabled,audio_gain_db,brightness,contrast,saturation,flip_h,flip_v,rotation,crop_left,crop_top,crop_right,crop_bottom,key_enabled,key_color,key_similarity,key_blend)"
-            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            [(channel,l.layer_id,l.media_file,l.x,l.y,l.w,l.h,l.fit,l.opacity,
+            "effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index,audio_enabled,audio_gain_db,brightness,contrast,saturation,flip_h,flip_v,rotation,crop_left,crop_top,crop_right,crop_bottom,key_enabled,key_color,key_similarity,key_blend,source_color)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [(channel,l.layer_id,getattr(l,"media_file",None) or "",l.x,l.y,l.w,l.h,"stretch" if getattr(l,"source_color",None) is not None else l.fit,l.opacity,
               getattr(l,"effect","none"),getattr(l,"start_sec",0),
               getattr(l,"duration_sec",0),getattr(l,"repeat_sec",0),i,
               bool(getattr(l,"locked",False)),bool(getattr(l,"visible",True)),getattr(l,"z_index",None),
@@ -254,7 +261,8 @@ def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_pre
               *(bool(getattr(l,k,False)) for k in FLIP_FIELDS),
               rotation_value(getattr(l,"rotation",0)),
               *(crop_value(getattr(l,k,0)) for k in CROP_FIELDS),
-              *key_settings(l.model_dump() if hasattr(l,"model_dump") else vars(l)))
+              *key_settings(l.model_dump() if hasattr(l,"model_dump") else vars(l)),
+              solid_source(l.model_dump() if hasattr(l,"model_dump") else vars(l)))
              for i,l in enumerate(layers)]
         )
         if text_layers is not None:
@@ -347,8 +355,9 @@ def preflight_scene(media_root, base_file, layers, text_layers, canvas_preset="l
     if base_file:
         _media_file(media_root, base_file)
     for i, layer in enumerate(layers):
-        _media_file(media_root, layer.media_file)
         item = layer.model_dump() if hasattr(layer, "model_dump") else vars(layer)
+        if solid_source(item) is None:
+            _media_file(media_root, layer.media_file)
         effect_filters(item, i + 1, "v0", i + 1, width, height, fps)
     if text_layers:
         with tempfile.TemporaryDirectory(prefix="streamcore-scene-check-") as directory:
@@ -369,8 +378,8 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
             media = [dict(r) for r in db.execute(
                 "SELECT sl.layer_id,sl.media_file,sl.x,sl.y,sl.w,sl.h,sl.fit,sl.opacity,"
                 "sl.effect,sl.start_sec,sl.duration_sec,sl.repeat_sec,"
-                "sl.layer_order,sl.locked,sl.visible,sl.z_index,sl.audio_enabled,sl.audio_gain_db,sl.brightness,sl.contrast,sl.saturation,sl.flip_h,sl.flip_v,sl.rotation,sl.crop_left,sl.crop_top,sl.crop_right,sl.crop_bottom,sl.key_enabled,sl.key_color,sl.key_similarity,sl.key_blend,m.kind FROM scene_layers sl "
-                "JOIN media m ON m.file=sl.media_file WHERE sl.channel_id=? "
+                "sl.layer_order,sl.locked,sl.visible,sl.z_index,sl.audio_enabled,sl.audio_gain_db,sl.brightness,sl.contrast,sl.saturation,sl.flip_h,sl.flip_v,sl.rotation,sl.crop_left,sl.crop_top,sl.crop_right,sl.crop_bottom,sl.key_enabled,sl.key_color,sl.key_similarity,sl.key_blend,sl.source_color,CASE WHEN sl.source_color IS NOT NULL THEN 'color' ELSE m.kind END AS kind FROM scene_layers sl "
+                 "LEFT JOIN media m ON m.file=sl.media_file WHERE sl.channel_id=? "
                 "ORDER BY sl.layer_order", (channel,)
             )]
             text_layers = [dict(r) for r in db.execute(
@@ -407,6 +416,7 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
              "setsar=1,setpts=PTS-STARTPTS,format=rgba[v0]"]
     previous = "v0"
     overlay_index = 0
+    next_input_index = 1
     cache = Path(text_cache) if text_cache else Path(media_root).parent / "rendered_text"
     combined = media + text_layers
     # Python's stable sort matches the editor for legacy/null and tied indexes.
@@ -415,7 +425,10 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
     for _, layer in ordered:
         if not layer.get("visible", True):
             continue
+        input_index=None
         if "text" in layer:
+            input_index=next_input_index
+            next_input_index+=1
             if not re.fullmatch(r"[a-z][a-z0-9_-]{2,39}", channel) or not re.fullmatch(
                 r"[a-z][a-z0-9_-]{2,35}", layer["layer_id"]
             ):
@@ -424,25 +437,30 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
             image = render_text_layer(layer,cache / f"{channel}_{layer['layer_id']}.png", width, height)
             args += ["-re", "-loop", "1", "-framerate", str(fps), "-i", image]
             layer["fit"] = "contain"
+        elif solid_source(layer) is not None:
+            # Native graph source: no additional input/demuxer or file.
+            layer["fit"]="stretch"
         else:
+            input_index=next_input_index
+            next_input_index+=1
             filename = _media_file(media_root, layer["media_file"])
             if layer["kind"] == "image":
                 args += ["-re", "-loop", "1", "-framerate", str(fps), "-i", filename]
             elif layer["kind"] == "video":
                 args += ["-re", "-stream_loop", "-1", "-i", filename]
                 if layer.get("audio_enabled") and _audio_present(filename):
-                    audio_sources.append((overlay_index+1,audio_gain(layer.get("audio_gain_db",0))))
+                    audio_sources.append((input_index,audio_gain(layer.get("audio_gain_db",0))))
             else:
                 raise ValueError("نوع رسانه صحنه نامعتبر است.")
         overlay_index += 1
-        graph.extend(effect_filters(layer, overlay_index, previous, overlay_index, width, height, fps))
+        graph.extend(effect_filters(layer, input_index, previous, overlay_index, width, height, fps))
         previous = f"v{overlay_index}"
     graph.append(f"[{previous}]format=yuv420p[vout]")
     # Keep one video encoder. Only explicitly enabled audio tracks are probed.
     # The second graph is after the first -map so snapshot generation omits audio.
     audio_args = []
     if not audio_sources:
-        silence_input_index = overlay_index + 1
+        silence_input_index = next_input_index
         args += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
         audio_args = ["-map", f"{silence_input_index}:a:0"]
     elif len(audio_sources)==1:

@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, features
 from scene_geometry import layer_bounds, ffmpeg_sizing
+from solid_sources import solid_source
 from media_filters import filters_for, source_transforms, key_chains
 
 CANVAS_W, CANVAS_H = 1280, 720
@@ -131,7 +132,9 @@ def effect_filters(layer, input_index, prev, output_index, canvas_width=CANVAS_W
     effect = layer.get("effect", "none")
     source = "".join(item + "," for item in source_transforms(layer))
     corrections = "".join("," + item for item in filters_for(layer))
-    prefix=f"[{input_index}:v]fps={fps},{source}{sizing}"
+    color=solid_source(layer)
+    prefix=(f"color=c=0x{color[1:]}:s={width}x{height}:r={fps},format=rgba"
+            if color is not None else f"[{input_index}:v]fps={fps},{source}{sizing}")
     key, prefix=key_chains(layer,prefix,output_index,width,height)
     filters = (f"{prefix}{corrections},setsar=1,"
                f"setpts=PTS-STARTPTS,colorchannelmixer=aa={opacity}")
