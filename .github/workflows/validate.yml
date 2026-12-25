@@ -40,6 +40,12 @@ jobs:
         run: pip install -r dashboard/requirements.txt httpx pytest
       - name: Validate dashboard endpoints
         run: python -m pytest -q tests
+      - name: Record actual isolated MediaMTX RTMP program
+        run: |
+          docker run -d --rm --name streamcore-record-test -p 127.0.0.1:19350:1935 \
+            -v "$PWD/mediamtx.yml:/mediamtx.yml:ro" bluenviron/mediamtx:1
+          trap 'docker rm -f streamcore-record-test >/dev/null 2>&1 || true' EXIT
+          python tests/recording_rtmp_smoke.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

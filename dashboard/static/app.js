@@ -79,6 +79,32 @@ function renderSchedule(selected){
   $("schedule-save").disabled=!!selected?.desired;
   $("schedule-cancel").disabled=!["pending","active"].includes(schedule?.status);
 }
+function renderRecording(selected,data){
+  const rows=data?.recordings || [], active=rows.find(r=>r.channel===selected?.id&&r.status==="recording");
+  $("recording-status").textContent=active?(active.bytes?"در حال ضبط · "+size(active.bytes):"در انتظار دادهٔ پخش"):"بدون ضبط فعال";
+  $("recording-status").classList.toggle("recording-live",!!active);
+  $("recording-start").disabled=!selected?.running||!!active;
+  $("recording-stop").disabled=!active;
+  if(state.page==="recordings")renderRecordingLibrary(data);
+}
+function renderRecordingLibrary(data){
+  const rows=data?.recordings || [],limit=data?.limits?.max_total_bytes || 1,used=data?.used_bytes || 0;
+  $("recording-storage").max=limit;$("recording-storage").value=Math.min(used,limit);
+  $("recording-quota").textContent=size(used)+" / "+size(limit);
+  const labels={recording:"در حال دریافت",finished:"پایان‌یافته",interrupted:"ناقص / متوقف"};
+  const reasons={manual:"پایان دستی",ended:"پایان ورودی",low_disk:"فضای ناکافی",limit:"سقف ضبط",publisher_stopped:"پایان پخش",shutdown:"خاموشی",restart:"راه‌اندازی مجدد"};
+  const html=rows.map(r=>{
+    const id=String(r.id||"");if(!/^[a-f0-9]{32}$/.test(id))return "";
+    const when=new Date(r.started*1000).toLocaleString("fa-IR");
+    const detail=esc(labels[r.status]||"نامشخص")+(r.reason?" · "+esc(reasons[r.reason]||""):"");
+    return '<article class="recording-row"><div><strong>'+esc(r.channel)+'</strong><p>'+esc(when)+' · '+size(r.bytes)+'</p><span class="caption-mini">'+detail+'</span></div><div class="recording-actions">'+
+      (r.downloadable?'<a class="mini-action" href="/api/recordings/'+id+'/download" download>دانلود MKV</a>':'')+
+      (r.status!=="recording"?'<button class="mini-action danger" type="button" data-delete-recording="'+id+'">حذف</button>':'')+
+      '</div></article>';
+  }).join("")||'<p class="empty-state">هنوز فایلی ضبط نشده است.</p>';
+  const list=$("recording-library");
+  if(list.dataset.markup!==html){list.innerHTML=html;list.dataset.markup=html;}
+}
 function render(){
   const data=state.overview, channels=data.channels, media=data.media;
   if(!channels.some(c=>c.id===state.channel))state.channel=channels[0]?.id||"main";
@@ -87,6 +113,7 @@ function render(){
   $("channel-select").value=state.channel;
   renderSource(selected,media);
   renderSchedule(selected);
+  renderRecording(selected,data.recording);
   $("preview-channel").textContent=selected?.name||"کانال اصلی";
   $("preview-title").textContent=selected?.name||"StreamCore";
   const active=!!selected?.running, desired=!!selected?.desired;
@@ -320,10 +347,11 @@ function page(pageName){
   state.page=pageName;
   document.querySelectorAll("[data-view]").forEach(el=>el.hidden=el.dataset.view!==pageName);
   document.querySelectorAll("[data-page]").forEach(el=>el.classList.toggle("active",el.dataset.page===pageName));
-  $("page-heading").textContent=({dashboard:"داشبورد استریم",channels:"کانال‌ها",media:"کتابخانه رسانه",scene:"استودیو صحنه",system:"وضعیت سیستم",destinations:"پخش چندمقصدی"})[pageName];
+  $("page-heading").textContent=({dashboard:"داشبورد استریم",channels:"کانال‌ها",media:"کتابخانه رسانه",scene:"استودیو صحنه",system:"وضعیت سیستم",destinations:"پخش چندمقصدی",recordings:"کتابخانهٔ ضبط‌ها"})[pageName];
   $("app").classList.remove("menu-open");
   if(pageName==="dashboard" && state.overview)render();
   if(pageName==="scene")window.StreamCoreScene?.open(state.channel);
+  if(pageName==="recordings"&&state.overview)renderRecordingLibrary(state.overview.recording);
 }
 async function action(path,opts){try{await api(path,opts);await refresh(true);return true;}catch(e){toast(e.message);return false;}}
 function json(data){return JSON.stringify(data);}
@@ -373,6 +401,15 @@ function setup(){
     const ok=await action("/channels/"+state.channel+"/schedule",{method:"DELETE"});
     renderSchedule(currentChannel());if(ok)toast("برنامهٔ پخش لغو شد.");
   });
+  for(const operation of ["start","stop"]){
+    $("recording-"+operation).addEventListener("click",async()=>{
+      const channel=state.channel;
+      $("recording-start").disabled=true;$("recording-stop").disabled=true;
+      const ok=await action("/channels/"+channel+"/recording/"+operation,{method:"POST"});
+      if(state.overview)renderRecording(currentChannel(),state.overview.recording);
+      if(ok)toast(operation==="start"?"درخواست ضبط ثبت شد.":"ضبط پایان یافت؛ وضعیت فایل را در کتابخانه بررسی کنید.");
+    });
+  }
   $("start-channel").addEventListener("click",()=>action("/channels/"+state.channel+"/start",{method:"POST"}));
   $("stop-channel").addEventListener("click",()=>action("/channels/"+state.channel+"/stop",{method:"POST"}));
   $("save-source").addEventListener("click",async()=>{
@@ -432,6 +469,8 @@ function setup(){
   });
   $("upload-cancel").addEventListener("click",()=>state.uploadRequest?.abort());
   document.addEventListener("click",async(e)=>{
+    const recordingDelete=e.target.closest("[data-delete-recording]");
+    if(recordingDelete){if(confirm("این فایل ضبط‌شده از سرور حذف شود؟"))await action("/recordings/"+recordingDelete.dataset.deleteRecording,{method:"DELETE"});return;}
     const destToggle=e.target.closest("[data-toggle-dest]");
     if(destToggle){await action("/destinations/"+destToggle.dataset.toggleDest,{method:"PATCH",body:json({enabled:destToggle.dataset.next==="true"})});return;}
     const destDelete=e.target.closest("[data-delete-dest]");

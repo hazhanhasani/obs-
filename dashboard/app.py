@@ -28,6 +28,7 @@ from scene_geometry import canvas_size, CANVAS_PRESETS
 import scene_library
 import playlist
 import scheduler
+import recordings
 from PIL import Image, UnidentifiedImageError
 
 ROOT = Path(__file__).resolve().parent
@@ -263,6 +264,11 @@ class Controller:
     def run(self):
         while not self.stop_event.is_set():
             self.reconcile()
+            try:
+                recording_manager.reconcile()
+            except (OSError,sqlite3.Error):
+                # A recording-storage failure must not stop stream supervision.
+                pass
             self.stop_event.wait(3)
 
     def shutdown(self):
@@ -273,6 +279,7 @@ class Controller:
             self.stop(channel)
 
 controller = Controller()
+recording_manager = recordings.Recorder(connect, DATA / "recordings", controller.state)
 destination_manager = DestinationSupervisor(connect, SECRET, controller.state, DATA)
 failed_logins = {}
 login_lock = threading.Lock()
@@ -283,11 +290,13 @@ async def lifespan(app):
     init_scene_db(connect)
     scene_library.init_scene_library(connect)
     init_table(connect)
+    recording_manager.init()
     controller.start()
     destination_manager.start()
     yield
     destination_manager.shutdown()
     controller.shutdown()
+    recording_manager.shutdown()
 
 app = FastAPI(title="StreamCore", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.add_middleware(
@@ -378,6 +387,7 @@ def overview():
     return {
         "channels": channels, "media": media,
         "destinations": destination_manager.public_rows(),
+        "recording": recording_manager.public(),
         "system": {"cpu": cpu, "ram": ram, "total_ram": round(psutil.virtual_memory().total / 1024**3, 1)},
         "limits": {"max_upload_mb": MAX_MB, "max_image_mb": 12},
         "time": int(time.time())
@@ -523,6 +533,57 @@ def control(request: Request, channel: str, operation: str):
             controller.next_retry.pop(channel, None)
             controller.reconcile()
     return {"ok": True}
+
+
+def recording_result(work):
+    try:
+        return work()
+    except recordings.ConflictError as error:
+        raise HTTPException(status_code=409,detail=str(error))
+    except recordings.CapacityError as error:
+        raise HTTPException(status_code=507,detail=str(error))
+    except LookupError as error:
+        raise HTTPException(status_code=404,detail=str(error))
+    except ValueError as error:
+        raise HTTPException(status_code=422,detail=str(error))
+    except OSError:
+        raise HTTPException(status_code=507,detail="ذخیره‌سازی ضبط در دسترس نیست.")
+
+
+@app.get("/api/recordings")
+def list_recordings(request: Request):
+    authorize(request)
+    return recording_manager.public()
+
+
+@app.post("/api/channels/{channel}/recording/start",status_code=201)
+def start_recording(request: Request,channel: str):
+    authorize(request,unsafe=True)
+    with connect() as db:
+        if not db.execute("SELECT id FROM channels WHERE id=?",(channel,)).fetchone():
+            raise HTTPException(status_code=404,detail="کانال پیدا نشد.")
+    return {"recording":recording_result(lambda:recording_manager.start(channel))}
+
+
+@app.post("/api/channels/{channel}/recording/stop")
+def stop_recording(request: Request,channel: str):
+    authorize(request,unsafe=True)
+    recording_result(lambda:recording_manager.stop(channel))
+    return {"ok":True}
+
+
+@app.get("/api/recordings/{ident}/download")
+def download_recording(request: Request,ident: str):
+    authorize(request)
+    path,name=recording_result(lambda:recording_manager.downloadable(ident))
+    return FileResponse(path,media_type="video/x-matroska",filename=name)
+
+
+@app.delete("/api/recordings/{ident}")
+def delete_recording(request: Request,ident: str):
+    authorize(request,unsafe=True)
+    recording_result(lambda:recording_manager.delete(ident))
+    return {"ok":True}
 
 
 @app.delete("/api/channels/{channel}")

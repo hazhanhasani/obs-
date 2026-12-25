@@ -33,4 +33,26 @@ with app.connect() as db:
         shutil.copyfile(app.MEDIA/"black.mp4", app.MEDIA/name)
         db.execute("INSERT INTO media(name,file,bytes,kind,created) VALUES(?,?,?,?,?)",
                    (name[0].upper(),name,100,"video",0))
+# Only this isolated fixture channel uses a local looping file instead of RTMP.
+# The recording API, FFmpeg remuxer, filesystem and authenticated download remain real.
+with app.connect() as db:
+    db.execute("INSERT INTO channels(id,name,created) VALUES('record-test','Recording fixture',1)")
+original_state=app.controller.state
+original_command=app.recordings.command
+def fixture_state(channel):
+    state=original_state(channel)
+    if channel=="record-test":
+        state["running"]=True
+    return state
+def fixture_record(channel,path):
+    if channel!="record-test":
+        raise ValueError("Recording fixture only")
+    args=original_command(channel,path)
+    i=args.index("-i")
+    args[i+1]=str(app.MEDIA/"black.mp4")
+    args[i:i]=["-re","-stream_loop","-1"]
+    return args
+app.controller.state=fixture_state
+app.recording_manager.channel_state=fixture_state
+app.recordings.command=fixture_record
 uvicorn.run(app.app, host="127.0.0.1", port=int(sys.argv[1]), log_level="error")

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — private program recordings
+- Explicit start/stop and authenticated MKV download/delete with no re-encoding.
+- Per-recording and total limits, disk reserve, interrupted-state recovery.
+- Real local FFmpeg recording and browser workflow tests.
+
+
 ## Unreleased — broadcast scheduling
 - Persistent one-shot start/stop windows using the existing supervisor; no extra worker.
 - Local-time input, UTC storage, missed-window handling, manual override and cancellation.

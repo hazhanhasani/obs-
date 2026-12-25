@@ -32,7 +32,7 @@ for(const width of [390,1440])test("responsive control desk "+width,async()=>{
  await statusResponse;
  assert.equal(await page.locator("#source-select").inputValue(),"file");
  assert.equal(await page.locator("#media-select").inputValue(),"black.mp4");
- for(const view of ["channels","media","destinations","scene","system","dashboard"]){
+ for(const view of ["channels","media","destinations","scene","recordings","system","dashboard"]){
    if(width<600)await page.locator("#menu-toggle").click();
    await page.locator('[data-page="'+view+'"]').click();
    await page.locator('[data-view="'+view+'"]').waitFor({state:"visible"});
@@ -171,5 +171,36 @@ test("schedule saves local date/time and persists after reload, cancels cleanly"
  await page.locator("#schedule-cancel").click();assert.equal((await cancelled).status(),200);
  await page.waitForFunction(()=>document.querySelector("#schedule-cancel").disabled);
  assert.ok((await page.locator("#schedule-status").textContent()).includes("لغو شده"));
+ assert.deepEqual(errors,[]);await context.close();
+});
+
+test("private recording workflow uses actual FFmpeg remux and authenticated download",async()=>{
+ const context=await browser.newContext({viewport:{width:390,height:900},acceptDownloads:true});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.route("**/live/**",route=>route.fulfill({status:404}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ await page.locator("#channel-select").selectOption("record-test");
+ const started=page.waitForResponse(r=>r.url().endsWith("/recording/start")&&r.request().method()==="POST");
+ await page.locator("#recording-start").click();assert.equal((await started).status(),201);
+ await page.locator("#recording-stop").waitFor({state:"visible"});
+ // The local fixture's muxer is allowed to write frames before stop.
+ await page.waitForTimeout(1400);
+ const stopped=page.waitForResponse(r=>r.url().endsWith("/recording/stop")&&r.request().method()==="POST");
+ await page.locator("#recording-stop").click();assert.equal((await stopped).status(),200);
+ await page.locator('[data-goto="recordings"]').click();
+ await page.locator("#recording-library .recording-row").waitFor();
+ const link=page.locator("#recording-library a[download]");
+ const downloadPromise=page.waitForEvent("download");await link.click();
+ const download=await downloadPromise;assert.match(download.suggestedFilename(),/^record-test-\d+\.mkv$/);
+ const file=await download.path();const bytes=require("node:fs").readFileSync(file);
+ assert.equal(bytes.subarray(0,4).toString("hex"),"1a45dfa3");
+ page.once("dialog",dialog=>dialog.accept());
+ const deleted=page.waitForResponse(r=>r.url().includes("/api/recordings/")&&r.request().method()==="DELETE");
+ await page.locator("[data-delete-recording]").click();assert.equal((await deleted).status(),200);
+ await page.locator("#recording-library .empty-state").waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
  assert.deepEqual(errors,[]);await context.close();
 });

@@ -7,10 +7,10 @@
   <meta name="description" content="StreamCore server-side live streaming control center">
   <title>StreamCore | کنترل پخش زنده</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="/assets/styles.css?v=0.9.4">
+  <link rel="stylesheet" href="/assets/styles.css?v=0.9.5">
   <link rel="stylesheet" href="/assets/scene-editor.css?v=0.9.4">
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.6.15/dist/hls.min.js" defer></script>
-  <script src="/assets/app.js?v=0.9.4" defer></script>
+  <script src="/assets/app.js?v=0.9.5" defer></script>
   <script src="/assets/scene-transform.js?v=0.9.1" defer></script>
   <script src="/assets/scene-editor.js?v=0.9.4" defer></script>
 </head>
@@ -42,6 +42,7 @@
       <button class="nav-item" data-page="media"><i class="bi bi-collection-play"></i> رسانه‌ها</button>
       <button class="nav-item" data-page="scene"><i class="bi bi-layers"></i> استودیو صحنه</button>
       <button class="nav-item" data-page="destinations"><i class="bi bi-broadcast"></i> پخش چندمقصدی</button>
+      <button class="nav-item" data-page="recordings"><i class="bi bi-record-circle"></i> ضبط‌ها</button>
       <button class="nav-item" data-page="system"><i class="bi bi-sliders"></i> وضعیت سیستم</button>
     </nav>
     <div class="sidebar-footer">
@@ -122,6 +123,16 @@
               <button class="mini-action danger" type="button" id="schedule-cancel" disabled>لغو برنامه</button>
             </details>
             <div class="separator"></div>
+            <div class="recording-controls">
+              <div class="control-header"><span>ضبط برنامه</span><span id="recording-status" class="signal" role="status">بدون ضبط فعال</span></div>
+              <div class="control-buttons">
+                <button id="recording-start" class="secondary" type="button" disabled><i class="bi bi-record-circle"></i> شروع ضبط</button>
+                <button id="recording-stop" class="secondary" type="button" disabled><i class="bi bi-stop-circle"></i> پایان ضبط</button>
+              </div>
+              <p class="caption-mini">ذخیرهٔ خصوصی MKV بدون انکود مجدد؛ هر فایل حداکثر حدود ۲۵۶ مگابایت یا یک ساعت.</p>
+              <button class="mini-action" type="button" data-goto="recordings">کتابخانهٔ ضبط‌ها</button>
+            </div>
+            <div class="separator"></div>
             <div class="control-header"><span>خروجی پخش</span><span class="caption-mini">HLS</span></div>
             <div class="output-line"><span class="dot green"></span><span>پخش روی وب‌سایت</span><b>HTTPS</b></div>
             <div class="link-box"><code id="hls-url">/live/main/index.m3u8</code><button id="copy-hls" aria-label="کپی لینک پخش"><i class="bi bi-copy"></i></button></div>
@@ -148,6 +159,16 @@
       </section>
 
       <section data-view="channels" hidden><div class="section-title"><div><p class="eyebrow">CHANNEL MANAGEMENT</p><h2>کانال‌های استریم</h2></div><button class="primary" data-create><i class="bi bi-plus-lg"></i> کانال جدید</button></div><div id="channel-cards" class="channel-cards"></div></section>
+
+      <section data-view="recordings" hidden>
+        <div class="section-title"><div><p class="eyebrow">PRIVATE RECORDINGS / STREAM COPY</p><h2>کتابخانهٔ ضبط برنامه‌ها</h2></div><button class="soft-button" data-goto="dashboard">کنترل پخش</button></div>
+        <div class="panel">
+          <div class="panel-heading"><h3>فضای ضبط</h3><span id="recording-quota" class="caption-mini"></span></div>
+          <progress id="recording-storage" class="recording-storage" max="1" value="0" aria-label="فضای مصرف‌شده ضبط"></progress>
+          <p class="caption-mini">فایل‌ها فقط پس از پایان ضبط قابل دریافت هستند. فایل ناقص با وضعیت مشخص نمایش داده می‌شود. هیچ ضبطی خودکار حذف نمی‌شود.</p>
+          <div id="recording-library" class="recording-library"></div>
+        </div>
+      </section>
 
       <section data-view="destinations" hidden>
         <div class="section-title"><div><p class="eyebrow">MULTISTREAM / RTMP & RTMPS</p><h2>خروجی‌ها و شبکه‌های اجتماعی</h2></div><span class="caption-mini">ارسال مستقل از VPS • بدون OBS</span></div>
