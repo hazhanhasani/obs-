@@ -19,7 +19,8 @@ import psutil
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+from solid_sources import solid_source
 from starlette.middleware.sessions import SessionMiddleware
 from destinations import DestinationSupervisor, init_table
 from telemetry import ProgressTracker
@@ -919,7 +920,9 @@ class SceneLayerInput(BaseModel):
     visible: bool = True
     z_index: int | None = Field(default=None, ge=0, le=1000)
     layer_id: str = Field(pattern=r"^[a-z][a-z0-9_-]{2,35}$")
-    media_file: str = Field(min_length=5, max_length=96)
+    media_file: str | None = Field(default=None,min_length=5,max_length=96)
+    source_color: str | None = Field(default=None,pattern=r"^#[a-fA-F0-9]{6}$")
+
     x: float = Field(ge=-200, le=200, allow_inf_nan=False)
     y: float = Field(ge=-200, le=200, allow_inf_nan=False)
     w: float = Field(ge=0.1, le=200, allow_inf_nan=False)
@@ -930,6 +933,16 @@ class SceneLayerInput(BaseModel):
     start_sec: float = Field(default=0, ge=0, le=3600)
     duration_sec: float = Field(default=0, ge=0, le=3600)
     repeat_sec: float = Field(default=0, ge=0, le=3600)
+
+    @model_validator(mode="after")
+    def source_kind(self):
+        color=solid_source(self.model_dump())
+        if color is None and not self.media_file:
+            raise ValueError("فایل رسانه یا منبع رنگ الزامی است.")
+        if color is not None:
+            self.source_color=color
+            self.fit="stretch"
+        return self
 
 
 class SceneTextInput(BaseModel):
@@ -1070,7 +1083,7 @@ def render_scene_snapshot(channel: str, body: SceneInput):
                 "SELECT file,kind FROM media"
             )}
         media_layers = [
-            {**layer.model_dump(), "kind": kinds[layer.media_file], "audio_enabled": False}
+            {**layer.model_dump(), "kind": "color" if layer.source_color is not None else kinds[layer.media_file], "audio_enabled": False}
             for layer in body.layers
         ]
         saved = scene_for(connect, channel)

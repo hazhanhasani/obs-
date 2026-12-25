@@ -14,7 +14,7 @@
   let pendingRender=false, saving=false, lastResize=null;
   let draftVersion=0, actualPreviewUrl=null, previewRendering=false;
   let media=[],loadSequence=0;
-  let libraryItems=[],libraryBusy=false,libraryEpoch=0;
+  let libraryItems=[],libraryBusy=false,libraryFetching=false,libraryLoaded=false,libraryEpoch=0;
   let aspectLocked=false,snapping=false,editorZoom=1,panMode=false,pan=null;
   const history=new window.StreamCoreTransform.History(100);
   const fieldNames=["x","y","w","h","opacity"];
@@ -132,6 +132,8 @@
   const byFile=(name)=>media.find(m=>m.file===name);
   const getLayer=(id)=>layers.find(l=>l.layer_id===id)||textLayers.find(l=>l.layer_id===id);
   const isText=(l)=>!!l&&typeof l.text==="string";
+  const isSolid=l=>!!l&&typeof l.source_color==="string"&&/^#[a-f0-9]{6}$/i.test(l.source_color);
+  const staticLayerCount=()=>layers.filter(l=>isSolid(l)||byFile(l.media_file)?.kind==="image").length;
   const filterNames=["brightness","contrast","saturation"];
   const flipNames=["flip_h","flip_v"];
   const filterValue=(v)=>v==null||!Number.isFinite(Number(v))?100:clamp(Math.round(Number(v)),0,200);
@@ -184,6 +186,7 @@
     return (Number(image.dataset?.posterWidth)||image.naturalWidth)*(100-t.crop_left-t.crop_right)/((Number(image.dataset?.posterHeight)||image.naturalHeight)*(100-t.crop_top-t.crop_bottom));
   };
   function sourceImage(l){
+    if(isSolid(l))return '<div class="scene-solid-fill" style="background-color:'+safe(l.source_color)+'"></div>';
     const t=sourceDefaults(l),f=filterDefaults(l),url=poster(l.media_file);
     if(!t.rotation&&cropNames.every(k=>!t[k]))return '<img draggable="false" src="'+url+'" style="object-fit:'+(l.fit==="stretch"?"fill":safe(l.fit))+';'+filterCSS(l)+'" alt="">';
     const turn=t.rotation===90||t.rotation===270;
@@ -266,7 +269,7 @@
     const mediaHtml=layers.filter(l=>l.visible!==false).map((l,i)=>{
       const m=byFile(l.media_file);
       const css='left:'+l.x+'%;top:'+l.y+'%;width:'+l.w+'%;height:'+l.h+'%;opacity:'+(l.opacity/100)+';z-index:'+orderedLayers().indexOf(l)+';';
-      return '<div class="scene-item '+(l.key_enabled?"key-enabled ":"")+(selected===l.layer_id?"selected":"")+(groupIds.includes(l.layer_id)?" group-selected":"")+'" data-layer="'+safe(l.layer_id)+'" style="'+css+'" data-locked="'+!!l.locked+'" tabindex="0" role="button" aria-label="انتخاب لایه '+(i+1)+'">'
+      return '<div class="scene-item '+(isSolid(l)?"solid-source ":"")+(l.key_enabled?"key-enabled ":"")+(selected===l.layer_id?"selected":"")+(groupIds.includes(l.layer_id)?" group-selected":"")+'" data-layer="'+safe(l.layer_id)+'" style="'+css+'" data-locked="'+!!l.locked+'" tabindex="0" role="button" aria-label="انتخاب لایه '+(i+1)+'">'
         +sourceImage(l)
         +(m?.kind==="video"?'<span class="scene-video-chip"><i class="bi bi-play-fill"></i> ویدئو</span>':'')
         +'<span class="scene-item-name">'+(i+1)+'</span></div>';
@@ -285,12 +288,12 @@
     updateSourcePreviews();updateKeyPreviews();
     state(selected?"selected":"idle");
     function listItem(l,i,textLayer){
-      const icon=textLayer?"bi-fonts":byFile(l.media_file)?.kind==="image"?"bi-image":"bi-film";
-      const label=textLayer?l.text:fileName(l.media_file);
+      const icon=textLayer?"bi-fonts":isSolid(l)?"bi-square-fill":byFile(l.media_file)?.kind==="image"?"bi-image":"bi-film";
+      const label=textLayer?l.text:isSolid(l)?"رنگ "+l.source_color:fileName(l.media_file);
       return '<div class="scene-list-row '+(l.layer_id===selected?"active":"")+(groupIds.includes(l.layer_id)?" group-selected":"")+'" data-select-layer="'+safe(l.layer_id)+'">'
         +'<button type="button" class="mini-action scene-group-toggle" data-group-layer="'+safe(l.layer_id)+'" aria-label="انتخاب گروهی '+safe(label)+'" aria-pressed="'+groupIds.includes(l.layer_id)+'" '+(l.locked||l.visible===false?'disabled':'')+'>'+(groupIds.includes(l.layer_id)?'✓':'＋')+'</button>'
         +'<span class="scene-list-icon"><i class="bi '+icon+'"></i></span>'
-        +'<span class="scene-list-name">'+safe(label)+'<small>'+(textLayer?"متن ":"رسانه ")+(i+1)+'</small></span>'
+        +'<span class="scene-list-name">'+safe(label)+'<small>'+(textLayer?"متن ":isSolid(l)?"رنگ ":"رسانه ")+(i+1)+'</small></span>'
         +'<button type="button" data-layer-visible="'+safe(l.layer_id)+'" class="mini-action" aria-label="نمایش لایه" aria-pressed="'+(l.visible!==false)+'">'+(l.visible!==false?'◉':'○')+'</button>'
         +'<button type="button" data-layer-lock="'+safe(l.layer_id)+'" class="mini-action" aria-label="قفل لایه" aria-pressed="'+!!l.locked+'"><i class="bi '+(l.locked?'bi-lock-fill':'bi-unlock')+'"></i></button>'
         +'<button data-layer-up="'+safe(l.layer_id)+'" class="mini-action" aria-label="بالا">↑</button>'
@@ -301,7 +304,8 @@
       ...orderedLayers().slice().reverse().map((l,i)=>listItem(l,i,isText(l)))
     ].join("") || '<p class="empty-state">هنوز لایه‌ای اضافه نشده است.</p>';
     renderProperties();updateHandles();updateHistory();
-    $("scene-counter").textContent=layers.length+" رسانه · "+textLayers.length+" متن";
+    const solids=layers.filter(isSolid).length;
+    $("scene-counter").textContent=(layers.length-solids)+" رسانه · "+solids+" رنگ · "+textLayers.length+" متن";
   }
   function renderBaseAudio(){
     if(!$("scene-audio-base-enabled"))return;
@@ -327,7 +331,7 @@
   function layerFiltersChanged(reset=false){
     if(drag)return;
     const item=getLayer(selected);
-    if(!item||item.locked||isText(item))return;
+    if(!item||item.locked||isText(item)||isSolid(item))return;
     const before=snapshot();
     for(const k of filterNames)item[k]=reset?100:filterValue($("scene-filter-"+k).value);
     for(const k of flipNames)item[k]=reset?false:$("scene-filter-"+k).checked;
@@ -336,7 +340,7 @@
   function keyChanged(reset=false){
     if(drag)return;
     const item=getLayer(selected);
-    if(!item||item.locked||isText(item))return;
+    if(!item||item.locked||isText(item)||isSolid(item))return;
     const before=snapshot();
     Object.assign(item,keyDefaults(reset?{}:{key_enabled:$("scene-key-enabled").checked,
       key_color:$("scene-key-color").value,key_similarity:$("scene-key-similarity").value,
@@ -346,28 +350,30 @@
   function sourceTransformChanged(reset=false){
     if(drag)return;
     const item=getLayer(selected);
-    if(!item||item.locked||isText(item))return;
+    if(!item||item.locked||isText(item)||isSolid(item))return;
     const before=snapshot();
     item.rotation=reset?0:rotationValue($("scene-source-rotation").value);
     for(const k of cropNames)item[k]=reset?0:cropValue($("scene-source-"+k).value);
     checkpoint(before);markDirty();preview();
   }
   function renderProperties(){
-    const item=getLayer(selected),textItem=isText(item);
+    const item=getLayer(selected),textItem=isText(item),solidItem=isSolid(item);
     $("scene-properties-empty").hidden=!!item;
     $("scene-properties").hidden=!item;
     for(const node of $("scene-properties").querySelectorAll("input,select,textarea,button"))node.disabled=!!item?.locked;
     for(const id of ["scene-center-selected","scene-fit-selected","scene-stretch-selected","scene-reset-selected",... [25,50,75].map(n=>"scene-preset-"+n)])$(id).disabled=!item||!!item.locked;
     if(!item)return;
-    $("scene-current-label").textContent=textItem?"متن: "+item.text.slice(0,28):fileName(item.media_file);
+    $("scene-current-label").textContent=textItem?"متن: "+item.text.slice(0,28):solidItem?"منبع رنگ "+item.source_color:fileName(item.media_file);
     for(const n of fieldNames)$("scene-"+n).value=item[n];
     $("scene-effect").value=item.effect||"none";
     for(const n of ["start","duration","repeat"])$("scene-"+n).value=Number(item[n+"_sec"])||0;
-    $("scene-fit-container").hidden=textItem;
-    $("scene-media-filters").hidden=textItem;
-    $("scene-source-transform").hidden=textItem;
-    $("scene-chroma-key").hidden=textItem;
-    if(!textItem){
+    $("scene-fit-container").hidden=textItem||solidItem;
+    $("scene-media-filters").hidden=textItem||solidItem;
+    $("scene-source-transform").hidden=textItem||solidItem;
+    $("scene-chroma-key").hidden=textItem||solidItem;
+    $("scene-solid-controls").hidden=!solidItem;
+    if(solidItem)$("scene-solid-color").value=item.source_color;
+    if(!textItem&&!solidItem){
       const t=sourceDefaults(item);
       $("scene-source-rotation").value=String(t.rotation);
       for(const k of cropNames)$("scene-source-"+k).value=t[k];
@@ -399,15 +405,16 @@
       $("scene-text-background").value=item.background;
       $("scene-text-align").value=item.align;
       $("scene-text-outline").value=item.outline;
-    }else $("scene-fit").value=item.fit;
+    }else $("scene-fit").value=solidItem?"stretch":item.fit;
   }
   function libraryButtons(){
     const library=$("scene-library");
     if(!library)return;
     const selectedId=$("scene-library-select").value;
-    const ready=!!channel&&!libraryBusy;
+    const ready=!!channel&&libraryLoaded&&!libraryBusy&&!libraryFetching;
     $("scene-library-select").disabled=!ready;
-    $("scene-library-name").disabled=!ready;
+    // A read-only list request must not interrupt typing or focus.
+    $("scene-library-name").disabled=!channel||libraryBusy;
     $("scene-library-create").disabled=!ready||!$("scene-library-name").value.trim();
     $("scene-library-load").disabled=!ready||!selectedId;
     $("scene-library-update").disabled=!ready||!selectedId||!$("scene-library-name").value.trim();
@@ -417,7 +424,7 @@
   function libraryPath(id=""){
     return "/channels/"+encodeURIComponent(channel)+"/scene/library"+(id?"/"+encodeURIComponent(id):"");
   }
-  function displayLibrary(items,selectedId=""){
+  function displayLibrary(items,selectedId="",preserveName=false){
     libraryItems=items;
     const select=$("scene-library-select");
     select.innerHTML='<option value="">انتخاب صحنه...</option>';
@@ -427,25 +434,26 @@
     }
     select.value=selectedId;
     const selectedItem=items.find(item=>item.id===selectedId);
-    $("scene-library-name").value=selectedItem?.name||"";
+    if(!preserveName)$("scene-library-name").value=selectedItem?.name||"";
     libraryButtons();
   }
   async function fetchLibrary(selectedId=""){
-    if(!channel||libraryBusy)return;
+    if(!channel||libraryBusy||libraryFetching)return;
     const epoch=libraryEpoch;
-    libraryBusy=true;libraryButtons();
+    libraryFetching=true;libraryButtons();libraryStatus("در حال دریافت فهرست صحنه‌ها…");
     try{
       const data=await api(libraryPath());
       if(epoch!==libraryEpoch)return;
-      const currentId=$("scene-library-select").value, nameDraft=$("scene-library-name").value;
-      displayLibrary(data.scenes||[],selectedId||currentId);
-      if(nameDraft||currentId)$("scene-library-name").value=nameDraft;
+      const currentId=$("scene-library-select").value;
+      // Preserve the actual input value AND caret during a background read.
+      libraryLoaded=true;
+      displayLibrary(data.scenes||[],selectedId||currentId,true);
       libraryStatus("صحنه‌های ذخیره‌شده: "+libraryItems.length+" از ۳۲");
-    }catch(error){if(epoch===libraryEpoch)libraryStatus(error.message);}
-    finally{if(epoch===libraryEpoch){libraryBusy=false;libraryButtons();}}
+    }catch(error){if(epoch===libraryEpoch)libraryStatus(error.message+"؛ برای تلاش دوباره پنل را ببندید و باز کنید.");}
+    finally{if(epoch===libraryEpoch){libraryFetching=false;libraryButtons();}}
   }
   async function libraryOperation(operation){
-    if(!channel||libraryBusy||drag||saving)return;
+    if(!channel||!libraryLoaded||libraryBusy||libraryFetching||drag||saving)return;
     const epoch=libraryEpoch,version=draftVersion;
     const selectedId=$("scene-library-select").value;
     if(operation!=="create"&&!selectedId)return;
@@ -493,7 +501,7 @@
         return;
       }
       channel=nextChannel;
-      libraryEpoch++;libraryBusy=false;displayLibrary([]);
+      libraryEpoch++;libraryBusy=false;libraryFetching=false;libraryLoaded=false;displayLibrary([]);
       if($("scene-library")?.open)fetchLibrary();
       invalidateActualPreview();
       $("scene-render-status").textContent=scene.mode==="scene"
@@ -588,7 +596,7 @@
       item.align=$("scene-text-align").value;
       item.outline=clamp(Number($("scene-text-outline").value)||0,0,5);
     }else{
-      item.fit=$("scene-fit").value;
+      item.fit=isSolid(item)?"stretch":$("scene-fit").value;
       if(item.audio_enabled&&(item.start_sec||item.duration_sec||item.repeat_sec)){
         item.audio_enabled=false;toast("صدا برای لایه زمان‌بندی‌شده غیرفعال شد.");
       }
@@ -620,12 +628,12 @@
   function duplicateSelected(){
     if(drag)return;
     const source=getLayer(selected);if(!source)return;
-    const text=isText(source),kind=text?null:byFile(source.media_file)?.kind;
+    const text=isText(source),kind=text?null:isSolid(source)?"color":byFile(source.media_file)?.kind;
     if(text&&textLayers.length>=5){toast("حداکثر پنج لایه متن مجاز است.");return;}
     if(!text){
       if(!kind){toast("رسانهٔ لایه در کتابخانه موجود نیست.");return;}
-      const count=layers.filter(l=>byFile(l.media_file)?.kind===kind).length;
-      if(layers.length>=8||(kind==="video"&&count>=3)||(kind==="image"&&count>=5)){
+      const count=kind==="video"?layers.filter(l=>byFile(l.media_file)?.kind==="video").length:staticLayerCount();
+      if(layers.length>=8||(kind==="video"&&count>=3)||((kind==="image"||kind==="color")&&count>=5)){
         toast("سقف لایه‌های تصویری و ویدئویی برای حفظ منابع سرور اعمال شده است.");return;
       }
     }
@@ -655,8 +663,8 @@
     const file=$("scene-media").value,m=byFile(file);
     if(!m){toast("ابتدا از بخش رسانه‌ها فایل آپلود کنید.");return;}
     if(layers.length>=8){toast("حداکثر ۸ لایه برای هر صحنه مجاز است.");return;}
-    const count=layers.filter(l=>byFile(l.media_file)?.kind===m.kind).length;
-    if((m.kind==="video"&&count>=3)||(m.kind==="image"&&count>=5)){toast("حداکثر ۳ لایه ویدئو و ۵ تصویر پشتیبانی می‌شود.");return;}
+    const count=m.kind==="video"?layers.filter(l=>byFile(l.media_file)?.kind==="video").length:staticLayerCount();
+    if((m.kind==="video"&&count>=3)||(m.kind==="image"&&count>=5)){toast("حداکثر ۳ لایه ویدئو و ۵ تصویر یا رنگ پشتیبانی می‌شود.");return;}
     const before=snapshot(),n=layers.length;
     orderedLayers().forEach((l,index)=>l.z_index=index);
     const id="layer_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,7);
@@ -664,6 +672,26 @@
       y:clamp(10+(n%3)*10,0,65),w:30,h:27,fit:"contain",opacity:100,
       effect:"none",start_sec:0,duration_sec:0,repeat_sec:0});
     select(id);checkpoint(before);markDirty();
+  }
+  function addSolid(){
+    if(drag)return;
+    if(layers.length>=8||staticLayerCount()>=5){toast("حداکثر ۵ لایه تصویری یا رنگی و ۸ لایه رسانه‌ای مجاز است.");return;}
+    const before=snapshot();
+    orderedLayers().forEach((l,index)=>l.z_index=index);
+    const id="layer_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,7);
+    layers.push({layer_id:id,media_file:null,source_color:"#1c3559",locked:false,visible:true,z_index:orderedLayers().length,
+      x:25,y:25,w:50,h:50,fit:"stretch",opacity:100,effect:"none",start_sec:0,duration_sec:0,repeat_sec:0});
+    select(id);checkpoint(before);markDirty();
+  }
+  function solidColorChanged(){
+    if(drag)return;
+    const item=getLayer(selected);
+    if(!isSolid(item)||item.locked)return;
+    const color=$("scene-solid-color").value;
+    if(!/^#[a-f0-9]{6}$/i.test(color))return;
+    const before=snapshot();
+    item.source_color=color.toLowerCase();
+    checkpoint(before);markDirty();preview();
   }
   function addText(){
     if(drag)return;
@@ -957,7 +985,7 @@
     const l=getLayer(selected);if(!l||l.locked)return;
     const before=snapshot(),version=draftVersion,activeChannel=channel;
     let ratio=l.w/l.h;
-    if(command==="fit"&&!isText(l)){
+    if(command==="fit"&&!isText(l)&&!isSolid(l)){
       const image=$("scene-items").querySelector('.scene-item[data-layer="'+l.layer_id+'"] img')||new window.Image();
       try{
         if(!image.src)image.src=poster(l.media_file);
@@ -968,7 +996,7 @@
         ratio=(t.rotation===90||t.rotation===270?1/cropped:cropped)*h/w;
       }catch(_){toast("ابعاد رسانه هنوز آماده نیست؛ پس از بارگذاری تصویر دوباره تلاش کنید.");return;}
     }
-    if(command==="stretch"){applyTransform(l,{x:0,y:0,w:100,h:100});if(!isText(l))l.fit="stretch";}
+    if(command==="stretch"||(command==="fit"&&isSolid(l))){applyTransform(l,{x:0,y:0,w:100,h:100});if(!isText(l))l.fit="stretch";}
     else if(command==="fit"){
       const w=ratio>=1?100:Math.max(MIN_SIZE,tenth(100*ratio));
       const h=ratio>=1?Math.max(MIN_SIZE,tenth(100/ratio)):100;
@@ -1092,6 +1120,8 @@
       $("scene-toggle-safe").setAttribute("aria-pressed",String(!guides.hidden));
     });
     $("scene-add").addEventListener("click",addLayer);
+    $("scene-add-solid").addEventListener("click",addSolid);
+    $("scene-solid-color").addEventListener("change",solidColorChanged);
     $("scene-add-text").addEventListener("click",addText);
     $("scene-duplicate-selected")?.addEventListener("click",duplicateSelected);
     $("scene-effect-preview").addEventListener("click",previewEffect);

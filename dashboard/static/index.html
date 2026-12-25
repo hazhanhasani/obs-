@@ -252,6 +252,7 @@
           </div>
           <div class="scene-controls">
             <button id="scene-add" class="secondary" type="button"><i class="bi bi-plus-circle"></i> افزودن رسانه</button>
+            <button id="scene-add-solid" class="secondary" type="button"><i class="bi bi-square-fill"></i> افزودن رنگ</button>
             <button id="scene-add-text" class="secondary" type="button"><i class="bi bi-fonts"></i> افزودن متن</button>
             <button id="scene-open-media" class="outline" style="width:auto;margin:0" type="button"><i class="bi bi-cloud-upload"></i> آپلود رسانه</button>
             <button id="scene-save" class="primary" type="button" disabled><i class="bi bi-save"></i> ذخیره و اعمال صحنه</button>
@@ -351,7 +352,7 @@
             <p class="scene-tip">این پیش‌نمایش برای تنظیم محل و اندازه از تصاویر ثابت استفاده می‌کند. خروجی متحرک نهایی بعد از ذخیره در داشبورد نمایش داده می‌شود. گوشه‌های نارنجی برای تغییر اندازهٔ آزاد هستند؛ دستگیره‌های اضلاع در فضای کافی ظاهر می‌شوند. برای لایه‌های کوچک بزرگ‌نمایی کنید. Escape حرکت جاری را برمی‌گرداند.</p>
           </div>
           <div class="panel">
-            <div class="scene-layout-bar"><h3>لایه‌های صحنه</h3><span class="caption-mini" id="scene-counter">۰ رسانه · ۰ متن</span></div>
+            <div class="scene-layout-bar"><h3>لایه‌های صحنه</h3><span class="caption-mini" id="scene-counter">۰ رسانه · ۰ رنگ · ۰ متن</span></div>
             <div class="scene-group-tools" role="group" aria-label="حرکت گروهی لایه‌ها">
               <div class="scene-layout-bar"><span id="scene-group-status" aria-live="polite">انتخاب گروهی موقت</span><button type="button" id="scene-group-clear" class="mini-action" disabled>پاک کردن انتخاب</button></div>
               <p class="scene-tip">با ＋ چند لایه را انتخاب کنید. لایه‌های انتخابی را با هم بکشید یا با جهت‌ها حرکت دهید. تنظیمات دیگر فقط برای لایهٔ اصلی هستند.</p>
@@ -371,6 +372,7 @@
                 <div><label class="field-label" for="scene-w">عرض (%)</label><input id="scene-w" class="field" type="number" min="0.1" max="200" step="0.1"></div>
                 <div><label class="field-label" for="scene-h">ارتفاع (%)</label><input id="scene-h" class="field" type="number" min="0.1" max="200" step="0.1"></div>
                 <div><label class="field-label" for="scene-opacity">شفافیت (%)</label><input id="scene-opacity" class="field" type="number" min="10" max="100" step="1"></div>
+                <div id="scene-solid-controls" hidden><label class="field-label" for="scene-solid-color">رنگ منبع</label><input id="scene-solid-color" class="field" type="color" value="#1c3559"></div>
                 <div id="scene-audio-layer-controls" hidden>
                   <label class="audio-toggle"><input id="scene-audio-layer-enabled" type="checkbox"> صدای این ویدئو</label>
                   <label class="field-label" for="scene-audio-layer-gain">بهره صدا (dB)</label><input id="scene-audio-layer-gain" class="field" type="number" min="-60" max="12" step="1" value="0">
@@ -435,7 +437,7 @@
               <button id="scene-effect-preview" type="button" class="outline"><i class="bi bi-play-circle"></i> نمایش آزمایشی افکت</button>
             </div>
             <p id="scene-properties-empty" class="empty-state">برای ویرایش ابعاد و موقعیت، یک لایه را انتخاب کنید.</p>
-            <p class="scene-tip">لایهٔ بالاتر در فهرست، جلوتر نمایش داده می‌شود. قفل، نمایش و ترتیب برای متن و رسانه مشترک‌اند. در هر کانال حداکثر سه ویدئوی هم‌زمان، پنج تصویر و پنج متن مجاز است. افکت Fade در پخش‌های تکرارشونده فقط در اولین نمایش متحرک می‌شود. پخش اصلی از VPS انجام می‌شود.</p>
+            <p class="scene-tip">لایهٔ بالاتر در فهرست، جلوتر نمایش داده می‌شود. قفل، نمایش و ترتیب برای متن و رسانه مشترک‌اند. در هر کانال حداکثر سه ویدئوی هم‌زمان، پنج تصویر یا رنگ و پنج متن مجاز است. افکت Fade در پخش‌های تکرارشونده فقط در اولین نمایش متحرک می‌شود. پخش اصلی از VPS انجام می‌شود.</p>
           </div>
         </div>
       </section>
