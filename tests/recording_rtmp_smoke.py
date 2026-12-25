@@ -24,6 +24,7 @@ else:
 url=f"rtmp://{host}:{port}/main"
 publisher=subprocess.Popen(["ffmpeg","-nostdin","-hide_banner","-loglevel","error",
     "-re","-f","lavfi","-i","color=blue:s=160x90:r=25",
+    "-f","lavfi","-i","anullsrc=r=48000:cl=stereo","-c:a","aac","-b:a","96k",
     "-c:v","libx264","-preset","ultrafast","-tune","zerolatency","-pix_fmt","yuv420p",
     "-g","25","-f","flv",url],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
 try:
@@ -41,6 +42,29 @@ try:
         if not recordings.valid_recording(path):
             raise RuntimeError("Matroska file does not contain a video packet")
         print(f"Actual MediaMTX RTMP stream-copy recording: {path.stat().st_size} bytes")
+        folder=Path(root)/"replay";folder.mkdir()
+        args=recordings.replay_command("main",folder)
+        args[args.index("-i")+1]=url
+        replay=subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,start_new_session=True)
+        try:
+            for _ in range(75):
+                parts=recordings.replay_segments(folder)
+                if parts:break
+                if replay.poll() is not None:
+                    raise RuntimeError(replay.stderr.read().decode(errors="replace"))
+                time.sleep(.2)
+            else:raise RuntimeError("No complete RTMP replay segment")
+            clip=Path(root)/"clip.mkv"
+            size=recordings.replay_export(folder,clip,parts)
+            assert size>0 and recordings.valid_recording(clip)
+            codecs=subprocess.check_output(["ffprobe","-v","error","-show_entries","stream=codec_name","-of","csv=p=0",str(clip)],text=True).splitlines()
+            assert codecs==["h264","aac"],codecs
+            assert replay.poll() is None
+            print(f"Actual MediaMTX RTMP replay: {size} bytes, {sum(p[1] for p in parts):.2f}s of closed segments")
+        finally:
+            recordings.terminate(replay)
+            replay.stderr.close()
+
 finally:
     if publisher.poll() is None:
         publisher.terminate()

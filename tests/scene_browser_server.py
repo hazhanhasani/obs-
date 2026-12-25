@@ -55,4 +55,15 @@ def fixture_record(channel,path):
 app.controller.state=fixture_state
 app.recording_manager.channel_state=fixture_state
 app.recordings.command=fixture_record
+original_replay=app.recordings.replay_command
+def fixture_replay(channel,path):
+    if channel!="record-test":
+        raise ValueError("Replay fixture only")
+    args=original_replay(channel,path)
+    i=args.index("-i")
+    args[i+1]=str(app.MEDIA/"black.mp4")
+    args[i:i]=["-re","-stream_loop","-1"]
+    args[args.index("-hls_time")+1]="1"
+    return args
+app.recordings.replay_command=fixture_replay
 uvicorn.run(app.app, host="127.0.0.1", port=int(sys.argv[1]), log_level="error")

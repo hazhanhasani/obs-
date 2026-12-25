@@ -203,3 +203,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .viewer-stats .stat span{font-size:11px;overflow-wrap:anywhere}
 .viewer-stats .stat strong{font-size:18px}
 #viewer-invites .playlist-actions{justify-content:space-between;align-items:center;margin:8px 0}
+
+.replay-controls .control-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
+.replay-controls #replay-stop{grid-column:1/-1}

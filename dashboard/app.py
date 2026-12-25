@@ -736,6 +736,29 @@ def stop_recording(request: Request,channel: str):
     return {"ok":True}
 
 
+@app.post("/api/channels/{channel}/replay/start",status_code=201)
+def start_replay(request: Request,channel: str):
+    authorize(request,unsafe=True)
+    with connect() as db:
+        if not db.execute("SELECT id FROM channels WHERE id=?",(channel,)).fetchone():
+            raise HTTPException(status_code=404,detail="کانال پیدا نشد.")
+    recording_result(lambda:recording_manager.start_replay(channel))
+    return {"ok":True}
+
+
+@app.post("/api/channels/{channel}/replay/stop")
+def stop_replay(request: Request,channel: str):
+    authorize(request,unsafe=True)
+    recording_result(lambda:recording_manager.stop_replay(channel))
+    return {"ok":True}
+
+
+@app.post("/api/channels/{channel}/replay/save",status_code=201)
+def save_replay(request: Request,channel: str):
+    authorize(request,unsafe=True)
+    return {"recording":recording_result(lambda:recording_manager.save_replay(channel))}
+
+
 @app.get("/api/recordings/{ident}/download")
 def download_recording(request: Request,ident: str):
     authorize(request)

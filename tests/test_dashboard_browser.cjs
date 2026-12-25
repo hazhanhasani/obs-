@@ -408,3 +408,39 @@ for(const width of [390,1440])test("group movement is atomic and excludes locked
  assert.deepEqual(errors,[]);
  await context.close();
 });
+
+test("replay buffer saves an actual clip and later clears only temporary segments",async()=>{
+ const context=await browser.newContext({viewport:{width:390,height:900},acceptDownloads:true});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.route("**/live/**",route=>route.fulfill({status:404}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ await page.locator("#channel-select").selectOption("record-test");
+ assert.equal(await page.locator("#replay-save").isDisabled(),true);
+ const started=page.waitForResponse(r=>r.url().endsWith("/replay/start"));
+ await page.locator("#replay-start").click();assert.equal((await started).status(),201);
+ for(let i=0;i<30&&await page.locator("#replay-save").isDisabled();i++){
+   await page.waitForTimeout(300);
+   const refreshed=page.waitForResponse(r=>r.url().endsWith("/api/overview"));
+   await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+   await refreshed;
+ }
+ assert.equal(await page.locator("#replay-save").isEnabled(),true);
+ const saved=page.waitForResponse(r=>r.url().endsWith("/replay/save"));
+ await page.locator("#replay-save").click();const response=await saved;assert.equal(response.status(),201);
+ const clip=(await response.json()).recording;
+ assert.equal(clip.reason,"replay");
+ const stopped=page.waitForResponse(r=>r.url().endsWith("/replay/stop"));
+ await page.locator("#replay-stop").click();assert.equal((await stopped).status(),200);
+ await page.locator('[data-goto="recordings"]').click();
+ const link=page.locator('a[href="/api/recordings/'+clip.id+'/download"]');
+ const d=page.waitForEvent("download");await link.click();
+ const download=await d;const bytes=require("node:fs").readFileSync(await download.path());
+ assert.equal(bytes.subarray(0,4).toString("hex"),"1a45dfa3");
+ page.once("dialog",dialog=>dialog.accept());
+ const deleted=page.waitForResponse(r=>r.url().endsWith("/api/recordings/"+clip.id)&&r.request().method()==="DELETE");
+ await page.locator('[data-delete-recording="'+clip.id+'"]').click();assert.equal((await deleted).status(),200);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+ assert.deepEqual(errors,[]);await context.close();
+});

@@ -1,6 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const state = {csrf:null, overview:null, channel:"main", page:"dashboard", playerKey:null, hls:null, chartCPU:[], chartRAM:[], timer:null, refreshPending:null, sourceDraft:null, uploadRequest:null};
+const state = {csrf:null, overview:null, channel:"main", page:"dashboard", playerKey:null, hls:null, chartCPU:[], chartRAM:[], timer:null, refreshPending:null, sourceDraft:null, uploadRequest:null,replayBusy:false};
 const providers = {telegram:"تلگرام",instagram:"اینستاگرام",aparat:"آپارات",youtube:"یوتیوب",twitch:"توییچ",custom:"RTMP اختصاصی"};
 const providersIcons = {telegram:"bi-telegram",instagram:"bi-instagram",aparat:"bi-collection-play",youtube:"bi-youtube",twitch:"bi-twitch",custom:"bi-broadcast"};
 const fa = (value) => Number(value || 0).toLocaleString("fa-IR");
@@ -95,6 +95,12 @@ function renderRecording(selected,data){
   $("recording-status").classList.toggle("recording-live",!!active);
   $("recording-start").disabled=!selected?.running||!!active;
   $("recording-stop").disabled=!active;
+  const replay=data?.replay?.[selected?.id],ready=!!replay?.running;
+  $("replay-status").textContent=ready?(replay.seconds>0?replay.seconds.toLocaleString("fa-IR")+" ثانیه آماده · "+size(replay.bytes):"در انتظار تکمیل بخش اول"):"بافر غیرفعال";
+  $("replay-status").classList.toggle("recording-live",ready);
+  $("replay-start").disabled=state.replayBusy||!selected?.running||!!replay;
+  $("replay-save").disabled=state.replayBusy||!ready||!replay.seconds;
+  $("replay-stop").disabled=state.replayBusy||!replay;
   if(state.page==="recordings")renderRecordingLibrary(data);
 }
 function renderRecordingLibrary(data){
@@ -102,7 +108,7 @@ function renderRecordingLibrary(data){
   $("recording-storage").max=limit;$("recording-storage").value=Math.min(used,limit);
   $("recording-quota").textContent=size(used)+" / "+size(limit);
   const labels={recording:"در حال دریافت",finished:"پایان‌یافته",interrupted:"ناقص / متوقف"};
-  const reasons={manual:"پایان دستی",ended:"پایان ورودی",low_disk:"فضای ناکافی",limit:"سقف ضبط",publisher_stopped:"پایان پخش",shutdown:"خاموشی",restart:"راه‌اندازی مجدد"};
+  const reasons={manual:"پایان دستی",ended:"پایان ورودی",low_disk:"فضای ناکافی",limit:"سقف ضبط",publisher_stopped:"پایان پخش",shutdown:"خاموشی",restart:"راه‌اندازی مجدد",replay:"بازپخش ذخیره‌شده"};
   const html=rows.map(r=>{
     const id=String(r.id||"");if(!/^[a-f0-9]{32}$/.test(id))return "";
     const when=new Date(r.started*1000).toLocaleString("fa-IR");
@@ -455,6 +461,19 @@ function setup(){
       const ok=await action("/channels/"+channel+"/recording/"+operation,{method:"POST"});
       if(state.overview)renderRecording(currentChannel(),state.overview.recording);
       if(ok)toast(operation==="start"?"درخواست ضبط ثبت شد.":"ضبط پایان یافت؛ وضعیت فایل را در کتابخانه بررسی کنید.");
+    });
+  }
+  for(const operation of ["start","save","stop"]){
+    $("replay-"+operation).addEventListener("click",async()=>{
+      if(state.replayBusy)return;
+      const channel=state.channel;state.replayBusy=true;
+      for(const op of ["start","save","stop"])$("replay-"+op).disabled=true;
+      try{
+        const ok=await action("/channels/"+channel+"/replay/"+operation,{method:"POST"});
+        if(ok)toast({start:"بافر بازپخش فعال شد.",save:"بازپخش در کتابخانهٔ ضبط‌ها ذخیره شد.",stop:"بافر موقت پاک شد."}[operation]);
+      }finally{
+        state.replayBusy=false;if(state.overview)renderRecording(currentChannel(),state.overview.recording);
+      }
     });
   }
   $("start-channel").addEventListener("click",()=>action("/channels/"+state.channel+"/start",{method:"POST"}));
