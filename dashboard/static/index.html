@@ -125,13 +125,35 @@
             <div class="separator"></div>
             <details id="schedule-editor" class="schedule-editor">
               <summary>زمان‌بندی پخش</summary>
-              <p class="caption-mini">برای کانال متوقف‌شده، یک بازهٔ زمانی مشخص کنید. منبع ذخیره‌شده در زمان شروع پخش می‌شود. شروع/توقف دستی یا ذخیرهٔ منبع فایل و صف، زمان‌بندی را لغو می‌کند.</p>
+              <p class="caption-mini">برای کانال متوقف‌شده، یک بازهٔ زمانی یا برنامهٔ هفتگی مشخص کنید. منبع ذخیره‌شده در زمان شروع پخش می‌شود. شروع/توقف دستی یا ذخیرهٔ منبع فایل و صف، زمان‌بندی را لغو می‌کند.</p>
               <p class="schedule-status" id="schedule-status" role="status">برنامه‌ای ثبت نشده است.</p>
               <form id="schedule-form">
+                <label class="field-label" for="schedule-mode">نوع برنامه</label>
+                <select id="schedule-mode" class="field"><option value="once">یک‌باره</option><option value="weekly">هفتگی</option></select>
+                <div id="schedule-once">
                 <label class="field-label" for="schedule-start">زمان شروع (محلی)</label>
                 <input type="datetime-local" class="field" id="schedule-start" required>
                 <label class="field-label" for="schedule-end">زمان پایان (محلی)</label>
                 <input type="datetime-local" class="field" id="schedule-end" required>
+                </div>
+                <div id="schedule-weekly" hidden>
+                  <fieldset class="schedule-days"><legend>روزهای پخش</legend>
+                    <label><input type="checkbox" name="schedule-day" value="5"> شنبه</label>
+                    <label><input type="checkbox" name="schedule-day" value="6"> یکشنبه</label>
+                    <label><input type="checkbox" name="schedule-day" value="0"> دوشنبه</label>
+                    <label><input type="checkbox" name="schedule-day" value="1"> سه‌شنبه</label>
+                    <label><input type="checkbox" name="schedule-day" value="2"> چهارشنبه</label>
+                    <label><input type="checkbox" name="schedule-day" value="3"> پنجشنبه</label>
+                    <label><input type="checkbox" name="schedule-day" value="4"> جمعه</label>
+                  </fieldset>
+                  <label class="field-label" for="schedule-time">ساعت شروع</label>
+                  <input class="field" id="schedule-time" type="time" value="09:00" disabled required>
+                  <label class="field-label" for="schedule-zone">منطقهٔ زمانی (IANA)</label>
+                  <input class="field" id="schedule-zone" type="text" maxlength="100" placeholder="Asia/Tehran" dir="ltr" disabled required>
+                  <label class="field-label" for="schedule-duration">مدت پخش (دقیقه)</label>
+                  <input class="field" id="schedule-duration" type="number" min="1" max="720" step="1" value="60" disabled required>
+                  <p class="caption-mini">بازه‌ای که بیش از ۳۰ ثانیه از شروع آن گذشته باشد رد می‌شود. در تغییر ساعت تابستانی، زمان تکراری یک‌بار و زمان ناموجود اجرا نمی‌شود.</p>
+                </div>
                 <button class="outline" type="submit" id="schedule-save">ثبت برنامه</button>
               </form>
               <button class="mini-action danger" type="button" id="schedule-cancel" disabled>لغو برنامه</button>

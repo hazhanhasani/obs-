@@ -6,7 +6,7 @@
 | Area | Current StreamCore | Target |
 | --- | --- | --- |
 | Scene collections, switching | named editable scene library, explicit preview-to-program action | continuous seamless switching |
-| Sources | local H264 files, image, text, test and solid-color source; bounded looping playlists, one-shot scheduling, optional authenticated RTMP contribution | recurring scheduling, additional authorized network sources, optional browser-based sources (resource budgets) |
+| Sources | local H264 files, image, text, test and solid-color source; bounded looping playlists, one-shot and weekly timezone-aware scheduling, optional authenticated RTMP contribution | additional authorized network sources, optional browser-based sources (resource budgets) |
 | Audio | gain/mute, base and opt-in video routing and limiter | live meters and additional input types |
 | Transform/layout | normalized 8 handles, alignment, snap, lock, visibility, undo, source crop/rotation, duplication and temporary multi-select/group movement | persistent groups, group resizing |
 | Filters/transitions | motion effects, bounded media RGB corrections, H/V flip and chroma key | validated cut/fade; no false claim of zero interruption |
@@ -24,4 +24,4 @@ No paid services or new persistent encoder for the scene library. No release or 
 - [x] Record CI and limitations; integrated after successful CI.
  
 ## Subsequent phases
-Audio mixer, playlist, one-shot scheduling and manual recording and optional authenticated RTMP contribution, private HLS and rolling request statistics implemented; continue with safe encoder/output profiles and additional privacy controls; then transitions, additional source/filter/transform parity and operational analytics. Benchmark each under identical controlled workloads; do not claim hardware parity without testing.
+Audio mixer, playlist, one-shot and weekly scheduling and manual recording and optional authenticated RTMP contribution, private HLS and rolling request statistics implemented; continue with safe encoder/output profiles and additional privacy controls; then transitions, additional source/filter/transform parity and operational analytics. Benchmark each under identical controlled workloads; do not claim hardware parity without testing.

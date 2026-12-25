@@ -78,3 +78,34 @@ class SchedulerTest(unittest.TestCase):
             with streamcore.connect() as db:
                 scheduler.remove(db,"timer-test")
                 db.execute("DELETE FROM channels WHERE id='timer-test'")
+
+    def test_weekly_api_validation_manual_stop_and_replacement(self):
+        with patch.object(streamcore.controller,"start"), patch.object(streamcore.controller,"reconcile"), TestClient(streamcore.app) as client:
+            response=client.post("/api/login",json={"username":streamcore.USERNAME,"password":streamcore.PASSWORD})
+            headers={"X-CSRF-Token":response.json()["csrf"]}
+            self.assertEqual(client.post("/api/channels",headers=headers,json={"id":"weekly-test","name":"Weekly test"}).status_code,200)
+            url="/api/channels/weekly-test/schedule"
+            week={"weekdays":[0,2],"local_time":"09:00","timezone":"Asia/Tehran","duration_minutes":45}
+            try:
+                self.assertEqual(client.put(url+"/weekly",json=week).status_code,403)
+                for invalid in [{"weekdays":[True]},{"weekdays":[1,1]},{"timezone":"../UTC"},{"duration_minutes":721},{"local_time":"99:00"}]:
+                    self.assertEqual(client.put(url+"/weekly",headers=headers,json={**week,**invalid}).status_code,422)
+                result=client.put(url+"/weekly",headers=headers,json=week)
+                self.assertEqual(result.status_code,200,result.text)
+                schedule=result.json()["schedule"]
+                self.assertEqual(schedule["weekly"],week)
+                self.assertEqual(schedule["end_at"]-schedule["start_at"],2700)
+                with streamcore.connect() as db:
+                    scheduler.tick(db,schedule["start_at"])
+                self.assertEqual(client.put(url+"/weekly",headers=headers,json=week).status_code,409)
+                self.assertEqual(client.post("/api/channels/weekly-test/stop",headers=headers).status_code,200)
+                with streamcore.connect() as db:
+                    scheduler.tick(db,schedule["start_at"]+7*86400)
+                    self.assertEqual(scheduler.get(db,"weekly-test")["status"],"cancelled")
+                    self.assertEqual(db.execute("SELECT desired FROM channels WHERE id='weekly-test'").fetchone()[0],0)
+                now=int(time.time())
+                result=client.put(url,headers=headers,json={"start_at":now+120,"end_at":now+180})
+                self.assertEqual(result.status_code,200)
+                self.assertNotIn("weekly",result.json()["schedule"])
+            finally:
+                client.delete("/api/channels/weekly-test",headers=headers)

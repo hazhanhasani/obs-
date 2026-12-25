@@ -62,7 +62,7 @@ Unlike a traditional desktop-based streaming setup, **StreamCore runs its media 
 | Per-channel local FFmpeg FPS / speed / CPU / memory monitoring | ✅ Implemented (alpha) |
 | HLS browser delivery via Caddy | ✅ Implemented |
 | Recover desired streams after container restart | ✅ Implemented |
-| Timed playlists and automatic scheduling | ✅ Implemented on main (one-shot schedule) |
+| Timed playlists and automatic scheduling | ✅ Implemented (one-shot and weekly schedule) |
 | RTMP/RTMPS outbound multistream to Telegram, Instagram, Aparat, YouTube, Twitch, custom | ✅ Implemented (alpha, keys required) |
 | Authenticated OBS RTMP contribution | ✅ Implemented; opt-in SSH tunnel, H.264/AAC copy relay (unreleased) |
 | Privacy-preserving rolling HLS request statistics | ✅ Implemented on development branch; not unique viewers |
@@ -124,9 +124,10 @@ uses AAC output; incompatible media are rejected before changing the source.
 See [media playlist usage and limits](docs/MEDIA_PLAYLIST.md).
 
 ### Scheduled playback
-A stopped channel supports a persistent one-shot UTC broadcast window,
-displayed in the browser's local time; the existing supervisor drives the
-start and stop. Manual controls override scheduled playback.
+A stopped channel supports a persistent one-shot UTC broadcast window or a
+weekly schedule with explicit IANA timezone and selected weekdays. The existing
+supervisor drives start/stop; missed weekly occurrences are skipped, and manual
+controls override scheduled playback.
 See [broadcast scheduling](docs/BROADCAST_SCHEDULE.md).
 
 ### Private program recordings

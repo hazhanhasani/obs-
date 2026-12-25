@@ -75,17 +75,34 @@ function localDateValue(seconds){
   const d=new Date(seconds*1000),pad=n=>String(n).padStart(2,"0");
   return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes());
 }
+function scheduleMode(){
+  const weekly=$("schedule-mode").value==="weekly";
+  $("schedule-once").hidden=weekly;$("schedule-weekly").hidden=!weekly;
+  for(const id of ["schedule-start","schedule-end"])$(id).disabled=weekly;
+  for(const id of ["schedule-time","schedule-zone","schedule-duration"])$(id).disabled=!weekly;
+}
 function renderSchedule(selected){
   const schedule=selected?.schedule,editor=$("schedule-editor");
-  const key=selected?.id+":"+JSON.stringify(schedule||null);
+  const key=selected?.id+":"+JSON.stringify(schedule?.weekly||schedule||null);
   if(editor.dataset.key!==key){
     editor.dataset.key=key;
+    const weekly=schedule?.weekly;
+    $("schedule-mode").value=weekly?"weekly":"once";
+    $("schedule-time").value=weekly?.local_time||"09:00";
+    $("schedule-zone").value=weekly?.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC";
+    $("schedule-duration").value=weekly?.duration_minutes||60;
+    for(const input of document.querySelectorAll('[name="schedule-day"]'))input.checked=!!weekly?.weekdays.includes(Number(input.value));
+    scheduleMode();
     $("schedule-start").value=schedule?.status==="pending"?localDateValue(schedule.start_at):"";
     $("schedule-end").value=schedule?.status==="pending"?localDateValue(schedule.end_at):"";
   }
   const labels={pending:"در انتظار شروع",active:"بازهٔ پخش فعال است",completed:"بازهٔ زمانی پایان یافته",missed:"بازه بدون شروع پخش گذشته",cancelled:"لغو شده"};
-  const format=seconds=>new Date(seconds*1000).toLocaleString("fa-IR");
-  $("schedule-status").textContent=schedule?labels[schedule.status]+" | "+format(schedule.start_at)+" تا "+format(schedule.end_at):"برنامه‌ای ثبت نشده است.";
+  const format=seconds=>{
+    const date=new Date(seconds*1000);
+    try{return date.toLocaleString("fa-IR",schedule?.weekly?{timeZone:schedule.weekly.timezone}:{});}
+    catch{return date.toISOString()+" UTC";}
+  };
+  $("schedule-status").textContent=schedule?labels[schedule.status]+" | "+format(schedule.start_at)+" تا "+format(schedule.end_at)+(schedule.weekly?" | هفتگی، "+schedule.weekly.timezone:""):"برنامه‌ای ثبت نشده است.";
   $("schedule-save").disabled=!!selected?.desired;
   $("schedule-cancel").disabled=!["pending","active"].includes(schedule?.status);
 }
@@ -439,8 +456,19 @@ function setup(){
     toast("صف در پیش‌نویس پاک شد؛ برای اعمال، منبع را ذخیره کنید.");
   });
   document.addEventListener("visibilitychange",onVisibilityChange);
+  $("schedule-mode").addEventListener("change",scheduleMode);
   $("schedule-form").addEventListener("submit",async event=>{
     event.preventDefault();
+    if($("schedule-mode").value==="weekly"){
+      const weekdays=[...document.querySelectorAll('[name="schedule-day"]:checked')].map(input=>Number(input.value));
+      if(!weekdays.length){toast("حداقل یک روز را انتخاب کنید.");return;}
+      const channel=state.channel;
+      $("schedule-save").disabled=true;
+      const body={weekdays,local_time:$("schedule-time").value,timezone:$("schedule-zone").value.trim(),duration_minutes:Number($("schedule-duration").value)};
+      const ok=await action("/channels/"+channel+"/schedule/weekly",{method:"PUT",body:json(body)});
+      if(state.channel===channel){renderSchedule(currentChannel());if(ok)toast("برنامهٔ هفتگی ثبت شد.");}
+      return;
+    }
     const start=Math.floor(new Date($("schedule-start").value).getTime()/1000);
     const end=Math.floor(new Date($("schedule-end").value).getTime()/1000);
     if(!Number.isFinite(start)||!Number.isFinite(end)||localDateValue(start)!==$("schedule-start").value||localDateValue(end)!==$("schedule-end").value||start<=Date.now()/1000||end<=start){toast("بازهٔ زمانی معتبر در آینده انتخاب کنید.");return;}
