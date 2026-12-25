@@ -7,7 +7,9 @@
   const safe=(x)=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   let api,overview,page,toast,appState;
   let channel=null,baseFile=null,layers=[],textLayers=[],selected=null,dirty=false,drag=null;
-  let canvasPreset="landscape";
+  let canvasPreset="landscape",outputProfile="server";
+  const validOutputProfile=(v)=>["server","balanced","economy"].includes(v)?v:"server";
+  function renderOutputProfile(){$("scene-output-profile").value=outputProfile;}
   let audioBaseEnabled=true,audioBaseGainDb=0;
   let pendingRender=false, saving=false, lastResize=null;
   let draftVersion=0, actualPreviewUrl=null, previewRendering=false;
@@ -26,7 +28,7 @@
     '" title="Resize '+corner+'" tabindex="-1" aria-hidden="true"></button>').join("");
   const orderedLayers=()=>[...layers,...textLayers].map((item,index)=>({item,index}))
     .sort((a,b)=>(a.item.z_index??a.index)-(b.item.z_index??b.index)).map(entry=>entry.item);
-  const snapshot=()=>JSON.parse(JSON.stringify({baseFile,canvasPreset,layers,textLayers,selected,audioBaseEnabled,audioBaseGainDb}));
+  const snapshot=()=>JSON.parse(JSON.stringify({baseFile,canvasPreset,layers,textLayers,selected,audioBaseEnabled,audioBaseGainDb,outputProfile}));
   function updateHistory(){
     $("scene-undo").disabled=!!drag||!history.canUndo;
     $("scene-redo").disabled=!!drag||!history.canRedo;
@@ -34,6 +36,7 @@
   function checkpoint(before,group=null){history.record(before,snapshot(),group);updateHistory();}
   function restoreSnapshot(value){
     ({baseFile,canvasPreset,layers,textLayers,selected}=value);
+    outputProfile=validOutputProfile(value.outputProfile);renderOutputProfile();
     audioBaseEnabled=value.audioBaseEnabled!==false;audioBaseGainDb=Number(value.audioBaseGainDb)||0;
     renderBaseAudio();
     if(selected&&!getLayer(selected))selected=null;
@@ -325,7 +328,7 @@
         if(version!==draftVersion||drag||saving){libraryStatus("چیدمان تغییر کرده است؛ بارگذاری را دوباره اجرا کنید.");return;}
         const before=snapshot(),scene=data.scene;
         restoreSnapshot({baseFile:scene.base_file,canvasPreset:scene.canvas_preset,
-          audioBaseEnabled:scene.audio_base_enabled,audioBaseGainDb:scene.audio_base_gain_db,
+          audioBaseEnabled:scene.audio_base_enabled,audioBaseGainDb:scene.audio_base_gain_db,outputProfile:scene.output_profile,
           layers:(scene.layers||[]).map(normalize),textLayers:(scene.text_layers||[]).map(normalize),selected:null});
         checkpoint(before);markDirty();libraryStatus("صحنه در پیش‌نمایش بارگذاری شد. پخش زنده تغییری نکرد.");
         return;
@@ -337,7 +340,7 @@
         libraryStatus("صحنهٔ ذخیره‌شده حذف شد.");return;
       }
       const payload={name:$("scene-library-name").value.trim(),scene:{
-        base_file:baseFile||null,canvas_preset:canvasPreset,layers,text_layers:textLayers,audio_base_enabled:audioBaseEnabled,audio_base_gain_db:audioBaseGainDb}};
+        base_file:baseFile||null,canvas_preset:canvasPreset,output_profile:outputProfile,layers,text_layers:textLayers,audio_base_enabled:audioBaseEnabled,audio_base_gain_db:audioBaseGainDb}};
       const item=await api(libraryPath(operation==="update"?selectedId:""),{
         method:operation==="update"?"PUT":"POST",body:JSON.stringify(payload)});
       if(epoch!==libraryEpoch)return;
@@ -367,6 +370,7 @@
         ?"این صحنه روی کانال انتخاب‌شده ذخیره شده است. برای مشاهده تصویر واقعی FFmpeg روی «رندر خروجی» بزنید."
         :"این کانال هنوز روی حالت پخش صحنه نیست. بعد از ذخیره و اعمال صحنه، منبع آن به Scene تغییر می‌کند.";
       baseFile=scene.base_file;
+      outputProfile=validOutputProfile(scene.output_profile);renderOutputProfile();
       audioBaseEnabled=scene.audio_base_enabled!==false;audioBaseGainDb=Number(scene.audio_base_gain_db)||0;renderBaseAudio();
       canvasPreset=Object.prototype.hasOwnProperty.call(outputDimensions,scene.canvas_preset)
         ?scene.canvas_preset:"landscape";
@@ -565,7 +569,7 @@
         headers:{"Accept":"image/jpeg","Content-Type":"application/json",
           "X-CSRF-Token":appState?.csrf||""},
         credentials:"same-origin",
-        body:JSON.stringify({base_file:baseFile||null,canvas_preset:canvasPreset,layers,text_layers:textLayers,audio_base_enabled:audioBaseEnabled,audio_base_gain_db:audioBaseGainDb})
+        body:JSON.stringify({base_file:baseFile||null,canvas_preset:canvasPreset,output_profile:outputProfile,layers,text_layers:textLayers,audio_base_enabled:audioBaseEnabled,audio_base_gain_db:audioBaseGainDb})
       });
       if(!response.ok){
         let message="رندر واقعی ناموفق بود (HTTP "+response.status+").";
@@ -597,7 +601,7 @@
     if(drag || saving){toast("ابتدا حرکت انگشت را تمام کنید.");return;}
     saving=true;
     const version=draftVersion;
-    const payload=JSON.parse(JSON.stringify({base_file:baseFile||null,canvas_preset:canvasPreset,layers,text_layers:textLayers,audio_base_enabled:audioBaseEnabled,audio_base_gain_db:audioBaseGainDb}));
+    const payload=JSON.parse(JSON.stringify({base_file:baseFile||null,canvas_preset:canvasPreset,output_profile:outputProfile,layers,text_layers:textLayers,audio_base_enabled:audioBaseEnabled,audio_base_gain_db:audioBaseGainDb}));
     const button=$("scene-save");
     button.disabled=true;button.textContent="در حال ذخیره و اعمال...";
     try{
@@ -609,7 +613,7 @@
       const matches=(local,stored)=>Array.isArray(stored) && local.length===stored.length
         && local.every((l,index)=>Object.keys(l).filter(k=>k!=="layer_order")
           .every(k=>String(l[k])===String(stored[index][k])));
-      if(!remote || remote.canvas_preset!==payload.canvas_preset || remote.audio_base_enabled!==payload.audio_base_enabled || Number(remote.audio_base_gain_db)!==payload.audio_base_gain_db || !matches(payload.layers,remote.layers) || !matches(payload.text_layers,remote.text_layers)){
+      if(!remote || remote.canvas_preset!==payload.canvas_preset || remote.output_profile!==payload.output_profile || remote.audio_base_enabled!==payload.audio_base_enabled || Number(remote.audio_base_gain_db)!==payload.audio_base_gain_db || !matches(payload.layers,remote.layers) || !matches(payload.text_layers,remote.text_layers)){
         throw new Error("سرور اندازه لایه را مطابق درخواست ذخیره نکرد؛ وضعیت را دوباره بررسی کنید.");
       }
       if(version===draftVersion)resetDirty();
@@ -896,6 +900,11 @@
       if(target && target!==channel)await open(target);
     });
     $("scene-base").addEventListener("change",e=>{if(drag)return;const before=snapshot();baseFile=e.target.value||null;checkpoint(before);markDirty();preview();});
+    $("scene-output-profile").addEventListener("change",e=>{
+      if(drag){renderOutputProfile();return;}
+      const before=snapshot();outputProfile=validOutputProfile(e.target.value);
+      renderOutputProfile();checkpoint(before);markDirty();
+    });
     $("scene-canvas-preset").addEventListener("change",e=>{
       if(drag){e.target.value=canvasPreset;return;}
       if(!Object.prototype.hasOwnProperty.call(outputDimensions,e.target.value))return;

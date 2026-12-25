@@ -119,7 +119,8 @@ def _enable(layer):
         expr += f"*lt(mod(t-{start}\\,1)\\,0.65)"
     return expr
 
-def effect_filters(layer, input_index, prev, output_index, canvas_width=CANVAS_W, canvas_height=CANVAS_H):
+def effect_filters(layer, input_index, prev, output_index, canvas_width=CANVAS_W, canvas_height=CANVAS_H, fps=25):
+    if fps not in (15, 20, 25): raise ValueError("Invalid scene frame rate.")
     check_timing(layer.get("effect", "none"), layer.get("start_sec", 0),
                  layer.get("duration_sec", 0), layer.get("repeat_sec", 0))
     bounds = layer_bounds(layer, canvas_width, canvas_height)
@@ -129,7 +130,7 @@ def effect_filters(layer, input_index, prev, output_index, canvas_width=CANVAS_W
     opacity = _num(layer.get("opacity", 100) / 100)
     effect = layer.get("effect", "none")
     corrections = "".join("," + item for item in filters_for(layer))
-    filters = (f"[{input_index}:v]fps=25,{sizing}{corrections},setsar=1,"
+    filters = (f"[{input_index}:v]fps={fps},{sizing}{corrections},setsar=1,"
                f"setpts=PTS-STARTPTS,colorchannelmixer=aa={opacity}")
     start = float(layer.get("start_sec", 0))
     if effect == "fade":
