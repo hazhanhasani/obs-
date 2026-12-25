@@ -147,6 +147,16 @@
               <button class="mini-action" type="button" data-goto="recordings">کتابخانهٔ ضبط‌ها</button>
             </div>
             <div class="separator"></div>
+            <div class="recording-controls replay-controls">
+              <div class="control-header"><span>بافر بازپخش</span><span id="replay-status" class="signal" role="status">بافر غیرفعال</span></div>
+              <div class="control-buttons">
+                <button id="replay-start" class="secondary" type="button" disabled>فعال‌سازی بافر</button>
+                <button id="replay-save" class="primary" type="button" disabled>ذخیرهٔ لحظات اخیر</button>
+                <button id="replay-stop" class="secondary danger" type="button" disabled>توقف بافر</button>
+              </div>
+              <p class="caption-mini">حدود ۳۰ ثانیه از پخش، فقط بخش‌های کامل؛ حداکثر ۶۴ مگابایت. پس از یک ساعت یا پایان پخش، بافر متوقف و بخش‌های موقت پاک می‌شوند. کلیپ‌های ذخیره‌شده در کتابخانه می‌مانند.</p>
+            </div>
+            <div class="separator"></div>
             <div class="control-header"><span>خروجی پخش</span><span class="caption-mini">HLS</span></div>
             <div class="output-line"><span class="dot green"></span><span>پخش روی وب‌سایت</span><b>HTTPS</b></div>
             <div class="link-box"><code id="hls-url">/live/main/index.m3u8</code><button id="copy-hls" aria-label="کپی لینک پخش"><i class="bi bi-copy"></i></button></div>

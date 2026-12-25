@@ -93,6 +93,10 @@ Do not use the earlier frontend-only hot-copy procedure for this version.
 
 Choose server-default 25 fps, balanced 20 fps, or economy 15 fps while preserving the server bitrate limit and single encoder. See [settings and measured workload comparison](docs/SCENE_OUTPUT_PROFILES.md).
 
+### Private replay buffer
+
+Save recent completed program segments into the private MKV library without re-encoding. See [replay controls and resource limits](docs/REPLAY_BUFFER.md).
+
 ### Temporary multi-selection
 
 Select multiple unlocked, visible layers and move them together in the browser, with atomic undo. No extra server processing. See [multi-selection controls](docs/SCENE_MULTI_SELECT.md).

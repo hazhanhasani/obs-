@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — private replay buffer
+- Opt-in rolling completed segments, explicit clip saving to the private recording library, stream copy throughout.
+- Shared reader limits, bounded disk/time, authenticated controls and disposable scratch cleanup.
+
 ## Unreleased — temporary multi-selection
 - Touch-friendly per-layer selection and bounded group dragging, direction controls and keyboard movement.
 - Atomic undo/redo; locked or hidden layers excluded; no encoder or storage changes.

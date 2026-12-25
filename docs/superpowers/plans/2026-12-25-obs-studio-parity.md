@@ -10,7 +10,7 @@
 | Audio | gain/mute, base and opt-in video routing and limiter | live meters and additional input types |
 | Transform/layout | normalized 8 handles, alignment, snap, lock, visibility, undo, source crop/rotation, duplication and temporary multi-select/group movement | persistent groups, group resizing |
 | Filters/transitions | motion effects, bounded media RGB corrections and H/V flip | keying; validated cut/fade; no false claim of zero interruption |
-| Output | RTMP/RTMPS fanout, HLS viewer, private bounded stream-copy recording, RTMP contribution relay, bounded scene output profiles | replay buffer, health, SRT if justified; no redundant transcodes |
+| Output | RTMP/RTMPS fanout, HLS viewer, private bounded stream-copy recording, RTMP contribution relay, bounded scene output profiles, private rolling replay buffer | health, SRT if justified; no redundant transcodes |
 | Studio control | responsive editor, frame preview | scene collections, hotkeys, preview/program, authenticated remote control |
 | Stats/administration | process metrics, single admin, revocable private HLS invitations and rolling request counts | bounded events, roles, backups, further privacy-preserving measurements |
 | Desktop-only | no client OS/GPU/card access | remote capture with consent via a suitable client; platform devices/virtual camera/VST/native hardware encoders explicitly hardware-dependent |
