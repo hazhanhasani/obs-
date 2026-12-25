@@ -5,7 +5,7 @@
   const $=(id)=>document.getElementById(id);
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   const safe=(x)=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  let api,overview,page,toast,appState;
+  let api,overview,page,toast,appState,monitor;
   let channel=null,baseFile=null,layers=[],textLayers=[],selected=null,dirty=false,drag=null;
   let canvasPreset="landscape",outputProfile="server",groupIds=[];
   const validOutputProfile=(v)=>["server","balanced","economy"].includes(v)?v:"server";
@@ -523,6 +523,7 @@
         return;
       }
       channel=nextChannel;
+      if(appState)appState.studioChannel=channel;monitor?.();
       libraryEpoch++;libraryBusy=false;libraryFetching=false;libraryLoaded=false;displayLibrary([]);
       if($("scene-library")?.open)fetchLibrary();
       invalidateActualPreview();
@@ -1077,7 +1078,7 @@
     checkpoint(before);markDirty();preview();recordGeometry();
   }
   function init(deps){
-    api=deps.api;toast=deps.toast;page=deps.page;appState=deps.state;
+    api=deps.api;toast=deps.toast;page=deps.page;appState=deps.state;monitor=deps.monitor;
     $("scene-channel").addEventListener("change",e=>open(e.target.value));
     for(const id of ["scene-audio-base-enabled","scene-audio-base-gain"])$(id)?.addEventListener("change",baseAudioChanged);
     for(const id of ["scene-music-file","scene-music-enabled","scene-music-gain"])$(id)?.addEventListener("change",musicChanged);
@@ -1154,6 +1155,10 @@
     }
     for(const name of ["effect","start","duration","repeat"])$("scene-"+name).addEventListener("change",inputChanged);
     $("scene-save").addEventListener("click",save);
+    document.querySelector?.("[data-studio-render]")?.addEventListener("click",()=>{
+      $("scene-render-actual").scrollIntoView({block:"center",behavior:"auto"});
+      $("scene-render-actual").click();
+    });
     $("scene-render-actual").addEventListener("click",renderActualPreview);
     $("scene-open-media").addEventListener("click",()=>page("media"));
     for(const n of fieldNames)$("scene-"+n).addEventListener("change",inputChanged);

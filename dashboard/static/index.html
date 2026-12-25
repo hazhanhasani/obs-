@@ -7,13 +7,13 @@
   <meta name="description" content="StreamCore server-side live streaming control center">
   <title>StreamCore | کنترل پخش زنده</title>
   <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/font/bootstrap-icons.min.css?v=1.11.3">
-  <link rel="stylesheet" href="/assets/styles.css?v=0.10.11">
-  <link rel="stylesheet" href="/assets/scene-editor.css?v=0.10.11-studio">
+  <link rel="stylesheet" href="/assets/styles.css?v=0.10.12">
+  <link rel="stylesheet" href="/assets/scene-editor.css?v=0.10.12-studio">
   <script src="/assets/vendor/hls/hls.min.js?v=1.6.15" defer></script>
   <script src="/assets/program-meter.js?v=1" defer></script>
-  <script src="/assets/app.js?v=0.10.11" defer></script>
+  <script src="/assets/app.js?v=0.10.12" defer></script>
   <script src="/assets/scene-transform.js?v=0.9.1" defer></script>
-  <script src="/assets/scene-editor.js?v=0.10.11-studio" defer></script>
+  <script src="/assets/scene-editor.js?v=0.10.12-studio" defer></script>
 </head>
 <body>
 <section id="login-page" class="login-page" hidden>
@@ -38,17 +38,20 @@
     <div class="brand"><span class="brand-icon"><i class="bi bi-broadcast-pin"></i></span><span>StreamCore</span></div>
     <p class="side-caption">STREAMING CONTROL CENTER</p>
     <nav class="nav" aria-label="منوی اصلی">
+      <span class="nav-group-label">پخش و تولید</span>
       <button class="nav-item active" data-page="dashboard"><i class="bi bi-grid-1x2"></i> داشبورد</button>
       <button class="nav-item" data-page="channels"><i class="bi bi-play-btn"></i> کانال‌ها</button>
-      <button class="nav-item" data-page="media"><i class="bi bi-collection-play"></i> رسانه‌ها</button>
       <button class="nav-item" data-page="scene"><i class="bi bi-layers"></i> استودیو صحنه</button>
       <button class="nav-item" data-page="destinations"><i class="bi bi-broadcast"></i> پخش چندمقصدی</button>
+      <span class="nav-group-label">کتابخانه</span>
+      <button class="nav-item" data-page="media"><i class="bi bi-collection-play"></i> رسانه‌ها</button>
       <button class="nav-item" data-page="recordings"><i class="bi bi-record-circle"></i> ضبط‌ها</button>
+      <span class="nav-group-label">مدیریت سرور</span>
       <button class="nav-item" data-page="system"><i class="bi bi-sliders"></i> وضعیت سیستم</button>
     </nav>
     <div class="sidebar-footer">
       <div class="small-online"><span class="dot green"></span> سرویس مستقل روی VPS</div>
-      <small>نسخه آزمایشی v0.10.11</small>
+      <small>نسخه آزمایشی v0.10.12</small>
     </div>
   </aside>
 
@@ -68,17 +71,19 @@
 
     <main class="main">
       <section data-view="dashboard">
-        <div class="section-title"><div><p class="eyebrow">OVERVIEW / LIVE MONITORING</p><h2>مرکز فرمان پخش زنده</h2></div><span class="live-caption"><i class="bi bi-circle-fill"></i> وضعیت لحظه‌ای</span></div>
+        <div class="section-title"><div><p class="eyebrow">OVERVIEW / LIVE MONITORING</p><h2>اتاق فرمان پخش</h2></div><span class="live-caption"><i class="bi bi-circle-fill"></i> وضعیت لحظه‌ای</span></div>
         <div class="broadcast-grid">
-          <div class="left-column">
-            <div class="preview">
+          <div class="left-column" id="dashboard-monitor-home">
+            <div class="preview" id="program-monitor">
+              <div class="monitor-screen">
               <video id="player" muted playsinline controls disablepictureinpicture disableremoteplayback aria-label="پیش نمایش کانال"></video>
               <div class="preview-placeholder" id="preview-empty">
                 <div class="placeholder-glow"><i class="bi bi-play-circle"></i></div>
-                <b>پیش‌نمایش پخش زنده</b>
+                <b>مانیتور برنامه</b>
                 <span>کانال را روشن کنید تا تصویر اینجا نمایش داده شود</span>
               </div>
               <div class="preview-top"><span class="live-chip" id="live-chip">OFFLINE</span><span class="preview-channel" id="preview-channel">کانال اصلی</span></div>
+              </div>
               <div class="preview-bottom"><b id="preview-title">StreamCore Live</b><span id="preview-sub">HLS • Server-Side Streaming</span><span id="preview-latency" title="برآورد فاصله از لبهٔ HLS در مرورگر؛ تأخیر پلتفرم خارجی نیست.">فاصله از لبهٔ پخش: —</span></div>
             </div>
             <section id="program-meter" class="program-meter" data-state="off" aria-label="سنجش صدای برنامه">
@@ -98,15 +103,15 @@
             </div>
           </div>
           <div class="control-column">
-            <div class="control-header"><span>کنترل کانال</span><span class="signal" id="channel-status"><span class="dot gray"></span> متوقف</span></div>
+            <div class="control-header"><span>کنترل برنامه</span><span class="signal" id="channel-status"><span class="dot gray"></span> متوقف</span></div>
             <label class="field-label" for="channel-select">کانال انتخاب‌شده</label>
             <select id="channel-select" class="field"></select>
             <div class="control-buttons"><button id="start-channel" class="primary"><i class="bi bi-play-fill"></i> شروع پخش</button><button id="stop-channel" class="secondary"><i class="bi bi-stop-fill"></i> توقف</button></div>
             <div class="separator"></div>
-            <div class="control-header"><span>منبع پخش</span><i class="bi bi-three-dots"></i></div>
+            <div class="control-header"><span>منبع برنامه</span><i class="bi bi-collection-play" aria-hidden="true"></i></div>
             <label class="field-label" for="source-select">نوع منبع</label>
             <select id="source-select" class="field"><option value="test">تصویر تست خودکار</option><option value="file">فایل ویدئویی (Loop)</option><option value="playlist">صف پخش پیوسته (Loop)</option><option value="scene">استودیو صحنه (متن / افکت)</option><option value="ingest" id="ingest-option" hidden disabled>ورودی زنده OBS (RTMP)</option></select>
-            <label class="field-label" for="media-select">فایل ویدئویی</label>
+            <label id="media-select-label" class="field-label" for="media-select">فایل ویدئویی</label>
             <select id="media-select" class="field"><option value="">فایلی انتخاب نشده</option></select>
             <div id="playlist-editor" hidden>
               <p class="caption-mini">ویدئوهای H.264 با تنظیمات و صدای AAC همسان، به‌ترتیب و با تکرار خودکار؛ بدون رمزگذاری دوباره ویدئو. حداکثر ۳۲ مورد.</p>
@@ -132,7 +137,15 @@
               <button id="ingest-revoke" class="mini-action danger" type="button">لغو کلید و توقف ورودی</button>
             </div>
             <button id="save-source" class="outline"><i class="bi bi-check2-circle"></i> ذخیره منبع پخش</button>
-            <div class="separator"></div>
+            <button id="transport-studio" class="soft-button transport-studio" type="button" data-goto="scene"><i class="bi bi-layers"></i> ورود به استودیو صحنه <i class="bi bi-arrow-left"></i></button>
+            <p id="stream-error" class="stream-error"></p>
+          </div>
+        </div>
+
+        <section id="control-workflows" class="control-workflows" aria-label="ابزارهای تولید و انتشار">
+          <div class="workflow-heading"><div><p class="eyebrow">PRODUCTION & DELIVERY</p><h3>ابزارهای تولید و انتشار</h3></div><span class="caption-mini">برای کانال انتخاب‌شده</span></div>
+          <div class="workflow-grid">
+            <section class="panel workflow-card" aria-label="زمان‌بندی پخش"><div class="workflow-label"><i class="bi bi-calendar-event"></i> اتوماسیون</div>
             <details id="schedule-editor" class="schedule-editor">
               <summary>زمان‌بندی پخش</summary>
               <p class="caption-mini">برای کانال متوقف‌شده، یک بازهٔ زمانی یا برنامهٔ هفتگی مشخص کنید. منبع ذخیره‌شده در زمان شروع پخش می‌شود. شروع/توقف دستی یا ذخیرهٔ منبع فایل و صف، زمان‌بندی را لغو می‌کند.</p>
@@ -168,7 +181,8 @@
               </form>
               <button class="mini-action danger" type="button" id="schedule-cancel" disabled>لغو برنامه</button>
             </details>
-            <div class="separator"></div>
+            </section>
+            <section class="panel workflow-card" aria-label="ضبط برنامه"><div class="workflow-label"><i class="bi bi-record-circle"></i> ضبط و آرشیو</div>
             <div class="recording-controls">
               <div class="control-header"><span>ضبط برنامه</span><span id="recording-status" class="signal" role="status">بدون ضبط فعال</span></div>
               <div class="control-buttons">
@@ -178,7 +192,8 @@
               <p class="caption-mini">ذخیرهٔ خصوصی MKV بدون انکود مجدد؛ هر فایل حداکثر حدود ۲۵۶ مگابایت یا یک ساعت.</p>
               <button class="mini-action" type="button" data-goto="recordings">کتابخانهٔ ضبط‌ها</button>
             </div>
-            <div class="separator"></div>
+            </section>
+            <section class="panel workflow-card" aria-label="بازپخش"><div class="workflow-label"><i class="bi bi-arrow-counterclockwise"></i> بازپخش فوری</div>
             <div class="recording-controls replay-controls">
               <div class="control-header"><span>بافر بازپخش</span><span id="replay-status" class="signal" role="status">بافر غیرفعال</span></div>
               <div class="control-buttons">
@@ -188,7 +203,8 @@
               </div>
               <p class="caption-mini">حدود ۳۰ ثانیه از پخش، فقط بخش‌های کامل؛ حداکثر ۶۴ مگابایت. پس از یک ساعت یا پایان پخش، بافر متوقف و بخش‌های موقت پاک می‌شوند. کلیپ‌های ذخیره‌شده در کتابخانه می‌مانند.</p>
             </div>
-            <div class="separator"></div>
+            </section>
+            <section class="panel workflow-card" aria-label="دسترسی پخش"><div class="workflow-label"><i class="bi bi-broadcast-pin"></i> انتشار و دسترسی</div>
             <div class="control-header"><span>خروجی پخش</span><span class="caption-mini">HLS</span></div>
             <div class="output-line"><span class="dot green"></span><span>پخش روی وب‌سایت</span><b>HTTPS</b></div>
             <div class="link-box"><code id="hls-url">/live/main/index.m3u8</code><button id="copy-hls" aria-label="کپی لینک پخش"><i class="bi bi-copy"></i></button></div>
@@ -215,9 +231,9 @@
               </div>
               <p class="caption-mini">۶۰ ثانیهٔ اخیر؛ شمار درخواست‌ها، نه تعداد افراد یا پخش موفق. بدون ثبت IP.</p>
             </details>
-            <p id="stream-error" class="stream-error"></p>
+            </section>
           </div>
-        </div>
+        </section>
 
         <section class="panel encoder-monitor">
           <div class="panel-heading">
@@ -268,7 +284,9 @@
         <p class="hint">سرعت و کسری پیشروی، آمار محلی ارسال FFmpeg در حدود ۱۰ ثانیهٔ اخیر هستند، نه تأخیر واقعی بیننده در تلگرام یا سایر پلتفرم‌ها. اگر پیشروی کند است، مصرف منابع و اتصال شبکه را بررسی کنید؛ اگر ارسال هم‌گام است ولی مقصد با تأخیر پخش می‌کند، بافر پلتفرم را جداگانه بررسی کنید.</p><p class="hint">اینستاگرام ممکن است به حساب واجد شرایط و کلید موقت Live Producer و تأیید نهایی Go Live نیاز داشته باشد.</p>
       </section>
       <section data-view="scene" class="studio-view" hidden>
-        <div class="section-title studio-heading"><div><p class="eyebrow">STREAMCORE / STUDIO</p><h2>استودیو صحنه</h2></div><span id="scene-resolution" class="studio-resolution">1280 × 720</span></div>
+        <div class="section-title studio-heading"><div><p class="eyebrow">STREAMCORE / STUDIO</p><h2>استودیو صحنه</h2></div><nav class="studio-jump" aria-label="دسترسی سریع ابزارهای استودیو">
+          <a href="#studio-canvas-dock">مانیتورها</a><a href="#studio-sources">منابع</a><a href="#studio-inspector">تنظیمات لایه</a><a href="#studio-settings">صحنه و صدا</a>
+        </nav><span id="scene-resolution" class="studio-resolution">1280 × 720</span></div>
         <div class="panel studio-command-deck">
           <div class="studio-command-row">
 
@@ -281,7 +299,7 @@
               <option value="portrait_fullhd">عمودی 9:16 — 1080×1920 (سنگین)</option>
             </select></div>
 
-            <div class="studio-apply"><button id="scene-save" class="primary" type="button" disabled><i class="bi bi-save"></i> ذخیره و اعمال صحنه</button></div>
+            <div class="studio-apply"><button id="scene-save" class="primary" type="button" disabled><span class="take-label">TAKE</span> ذخیره و اعمال صحنه</button><button class="secondary" type="button" data-goto="dashboard"><i class="bi bi-grid-1x2"></i> اتاق فرمان</button></div>
           </div>
           <div class="studio-command-status">
 <p class="scene-notice" id="scene-note" data-state="clean">بدون تغییر ذخیره‌نشده</p>
@@ -289,12 +307,9 @@
           <button id="scene-go-telegram" type="button" class="mini-action scene-go-telegram" hidden>ویرایش کانالی که به تلگرام متصل است <i class="bi bi-arrow-left"></i></button>
           </div>
         </div>
-        <nav class="studio-jump" aria-label="دسترسی سریع ابزارهای استودیو">
-          <a href="#studio-canvas-dock">پیش‌نمایش</a><a href="#studio-sources">منابع</a><a href="#studio-inspector">تنظیمات لایه</a><a href="#studio-settings">صحنه و صدا</a>
-        </nav>
         <div class="scene-grid studio-grid">
           <div class="panel studio-canvas-dock" id="studio-canvas-dock">
-            <div class="panel-heading studio-panel-heading"><div><p class="eyebrow">01 · PREVIEW</p><h3 id="scene-ratio-heading">پیش‌نمایش چیدمان ۱۶:۹</h3></div><div class="studio-preview-state"><span class="studio-mode-chip">ویرایش پیش‌نویس</span><span class="scene-draft-indicator" id="scene-draft-indicator" hidden aria-live="polite">● ذخیره‌نشده</span></div></div>
+            <div class="switcher-heading preview-heading"><div><span class="switcher-tally preview-tally">PVW</span><strong id="scene-ratio-heading">پیش‌نمایش چیدمان ۱۶:۹</strong></div><div class="studio-preview-state"><span class="studio-mode-chip">ویرایش پیش‌نویس</span><span class="scene-draft-indicator" id="scene-draft-indicator" hidden aria-live="polite">● ذخیره‌نشده</span></div></div>
             <div class="scene-workspace" aria-label="فضای ویرایش صحنه">
             <div class="scene-canvas" id="scene-canvas">
               <div class="scene-test-bars" id="scene-colorbars"></div>
@@ -305,6 +320,18 @@
 
             </div>
             </div>
+            <div class="studio-preview-footer"><span><i class="bi bi-pencil-square"></i> پیش‌نویس مستقل از پخش</span><button class="mini-action" type="button" data-studio-render><i class="bi bi-camera"></i> بررسی فریم</button></div>
+
+
+
+          </div>
+
+          <div class="panel studio-program-dock" id="studio-program-dock">
+            <div class="switcher-heading program-heading"><div><span class="switcher-tally program-tally">PGM</span><strong>برنامهٔ روی آنتن</strong></div><span id="studio-program-status" class="caption-mini" role="status">در انتظار وضعیت کانال</span></div>
+            <div id="studio-program-slot" class="studio-program-slot"></div>
+            <div class="studio-program-footer"><span><i class="bi bi-shield-check"></i> تغییر پیش‌نویس بر پخش اثر ندارد</span><button id="scene-monitor-program" class="mini-action" type="button" aria-pressed="false"><i class="bi bi-display"></i> روشن کردن مانیتور</button></div>
+          </div>
+          <section class="panel studio-tools-dock" id="studio-tools" aria-label="ابزارهای ویرایش">
             <div class="studio-toolbar-title">ابزارهای ویرایش</div><div class="scene-edit-toolbar" role="toolbar" aria-label="ابزارهای تبدیل صحنه">
               <button id="scene-undo" class="mini-action" type="button" title="Ctrl/⌘ Z" disabled>↶ بازگردانی</button>
               <button id="scene-redo" class="mini-action" type="button" title="Ctrl/⌘ Shift Z" disabled>↷ انجام دوباره</button>
@@ -332,18 +359,12 @@
                 <button type="button" id="scene-preset-75" class="mini-action">۷۵٪</button>
               </div>
             </div>
-            <div class="scene-actual-preview">
-              <div class="scene-actual-heading">
-                <strong><i class="bi bi-broadcast"></i> پیش‌نمایش واقعی FFmpeg</strong>
-                <button type="button" id="scene-render-actual" class="secondary"><i class="bi bi-camera"></i> رندر فریم واقعی</button>
-              </div>
-              <p id="scene-render-status" class="scene-actual-status" aria-live="polite">قبل از انتشار، نمای خروجی واقعی را بررسی کنید. این کار پخش فعلی را متوقف نمی‌کند.</p>
-              <img id="scene-render-image" class="scene-render-image" alt="خروجی رندرشده FFmpeg از چیدمان فعلی" hidden>
-              <p class="scene-actual-status">تصویر، اولین فریم خروجی است؛ افکت‌ها و لایه‌های با شروع دیرتر ممکن است در آن دیده نشوند.</p>
-            </div>
-            <details class="studio-help"><summary>راهنمای ویرایش و میان‌برها</summary><p class="scene-tip">این پیش‌نمایش برای تنظیم محل و اندازه از تصاویر ثابت استفاده می‌کند. خروجی متحرک نهایی بعد از ذخیره در داشبورد نمایش داده می‌شود. گوشه‌های نارنجی برای تغییر اندازهٔ آزاد هستند؛ دستگیره‌های اضلاع در فضای کافی ظاهر می‌شوند. برای لایه‌های کوچک بزرگ‌نمایی کنید. Escape حرکت جاری را برمی‌گرداند.</p></details>
-            <div class="studio-settings" id="studio-settings">
-              <div class="studio-dock-heading"><div><p class="eyebrow">04 · SCENE CONFIGURATION</p><h3>تنظیمات صحنه</h3></div><span class="caption-mini">تنظیمات تکمیلی</span></div>
+
+          </section>
+          <div class="studio-docks">
+        <div class="panel studio-settings" id="studio-settings">
+              <div class="studio-dock-heading"><div><p class="eyebrow">04 · SCENE CONFIGURATION</p><h3>تنظیمات صحنه</h3></div><span class="caption-mini">صحنه، صدا و کیفیت</span></div>
+          <div class="studio-settings-grid">
           <details id="scene-output-settings" class="scene-library">
             <summary><i class="bi bi-speedometer2"></i> کیفیت و مصرف منابع خروجی</summary>
             <div class="scene-library-body">
@@ -390,13 +411,22 @@
               <p class="caption-mini" role="status" id="scene-library-status">برنامه در حال پخش با این ابزار تغییر نمی‌کند.</p>
             </div>
           </details>
+                      </div>
+            <div class="scene-actual-preview">
+              <div class="scene-actual-heading">
+                <strong><i class="bi bi-broadcast"></i> پیش‌نمایش واقعی FFmpeg</strong>
+                <button type="button" id="scene-render-actual" class="secondary"><i class="bi bi-camera"></i> رندر فریم واقعی</button>
+              </div>
+              <p id="scene-render-status" class="scene-actual-status" aria-live="polite">قبل از انتشار، نمای خروجی واقعی را بررسی کنید. این کار پخش فعلی را متوقف نمی‌کند.</p>
+              <img id="scene-render-image" class="scene-render-image" alt="خروجی رندرشده FFmpeg از چیدمان فعلی" hidden>
+              <p class="scene-actual-status">تصویر، اولین فریم خروجی است؛ افکت‌ها و لایه‌های با شروع دیرتر ممکن است در آن دیده نشوند.</p>
             </div>
-
+            <details class="studio-help"><summary>راهنمای ویرایش و میان‌برها</summary><p class="scene-tip">این پیش‌نمایش برای تنظیم محل و اندازه از تصاویر ثابت استفاده می‌کند. خروجی متحرک را در مانیتور برنامه پس از اعمال صحنه بررسی کنید. مانیتور با HLS کمی تأخیر دارد. گوشه‌های نارنجی برای تغییر اندازهٔ آزاد هستند؛ دستگیره‌های اضلاع در فضای کافی ظاهر می‌شوند. برای لایه‌های کوچک بزرگ‌نمایی کنید. Escape حرکت جاری را برمی‌گرداند.</p></details>
           </div>
-
-          <div class="studio-docks">
           <div class="panel studio-source-dock" id="studio-sources">
             <div class="studio-dock-heading"><div><p class="eyebrow">02 · SOURCES</p><h3>منابع صحنه</h3></div><span class="caption-mini" id="scene-counter">۰ رسانه · ۰ رنگ · ۰ متن</span></div>
+            <div class="studio-section-label">لایه‌های چیدمان</div>
+            <div class="scene-layer-list" id="scene-layer-list"></div>
             <div class="studio-base-source"><div><label class="field-label" for="scene-base">ویدئوی پس‌زمینه (صدای اصلی)</label><select id="scene-base" class="field"></select></div></div>
             <div class="studio-add-source"><div><label class="field-label" for="scene-media">عکس یا ویدئوی جدید</label><select id="scene-media" class="field"></select></div>          <div class="scene-controls studio-add-actions">
             <button id="scene-add" class="secondary" type="button"><i class="bi bi-plus-circle"></i> افزودن رسانه</button>
@@ -406,8 +436,6 @@
 
           </div>
 </div>
-            <div class="studio-section-label">لایه‌های چیدمان</div>
-            <div class="scene-layer-list" id="scene-layer-list"></div>
             <div class="scene-group-tools" role="group" aria-label="حرکت گروهی لایه‌ها">
               <div class="scene-layout-bar"><span id="scene-group-status" aria-live="polite">انتخاب گروهی موقت</span><button type="button" id="scene-group-clear" class="mini-action" disabled>پاک کردن انتخاب</button></div>
               <p class="scene-tip">با ＋ چند لایه را انتخاب کنید؛ سپس با هم حرکت دهید.</p>
@@ -505,6 +533,7 @@
             </div>
           </div>
         </div>
+
       </section>
       <section data-view="media" hidden><div class="section-title"><div><p class="eyebrow">MEDIA MANAGER</p><h2>کتابخانه رسانه</h2></div></div><div class="panel upload-panel"><div class="upload-icon"><i class="bi bi-cloud-arrow-up"></i></div><h3>بارگذاری رسانه روی سرور</h3><p>ویدئو H.264، تصویر PNG/JPG/WebP و فایل صوتی MP3/WAV/M4A/AAC/OGG/OPUS/FLAC؛ رسانه روی VPS ذخیره می‌شود.</p><form id="upload-form"><input type="file" id="media-file" accept=".mp4,.mkv,.mov,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac" required><button type="submit" class="primary" id="upload-btn"><i class="bi bi-upload"></i> بارگذاری فایل</button></form><div class="upload-progress" id="upload-progress-wrap" hidden><div class="upload-progress-label"><span id="upload-phase">در حال ارسال فایل</span><strong id="upload-percent">۰٪</strong></div><progress id="upload-progress" value="0" max="100"></progress><button id="upload-cancel" type="button" class="mini-action danger">لغو آپلود</button></div><p class="hint" id="upload-result" aria-live="polite"></p><p class="hint" id="telegram-import-status">ورودی فایل از تلگرام: پیکربندی نشده</p></div><div class="panel"><div class="panel-heading"><h3>فایل‌های موجود</h3><span id="media-count"></span></div><div class="table-wrap"><table><thead><tr><th>نام فایل</th><th>زمان</th><th>حجم</th><th>عملیات</th></tr></thead><tbody id="media-library"></tbody></table></div></div></section>
 
