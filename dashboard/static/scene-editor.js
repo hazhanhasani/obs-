@@ -14,7 +14,7 @@
   let pendingRender=false, saving=false, lastResize=null;
   let draftVersion=0, actualPreviewUrl=null, previewRendering=false;
   let media=[],loadSequence=0;
-  let libraryItems=[],libraryBusy=false,libraryEpoch=0;
+  let libraryItems=[],libraryBusy=false,libraryFetching=false,libraryLoaded=false,libraryEpoch=0;
   let aspectLocked=false,snapping=false,editorZoom=1,panMode=false,pan=null;
   const history=new window.StreamCoreTransform.History(100);
   const fieldNames=["x","y","w","h","opacity"];
@@ -411,9 +411,10 @@
     const library=$("scene-library");
     if(!library)return;
     const selectedId=$("scene-library-select").value;
-    const ready=!!channel&&!libraryBusy;
+    const ready=!!channel&&libraryLoaded&&!libraryBusy&&!libraryFetching;
     $("scene-library-select").disabled=!ready;
-    $("scene-library-name").disabled=!ready;
+    // A read-only list request must not interrupt typing or focus.
+    $("scene-library-name").disabled=!channel||libraryBusy;
     $("scene-library-create").disabled=!ready||!$("scene-library-name").value.trim();
     $("scene-library-load").disabled=!ready||!selectedId;
     $("scene-library-update").disabled=!ready||!selectedId||!$("scene-library-name").value.trim();
@@ -423,7 +424,7 @@
   function libraryPath(id=""){
     return "/channels/"+encodeURIComponent(channel)+"/scene/library"+(id?"/"+encodeURIComponent(id):"");
   }
-  function displayLibrary(items,selectedId=""){
+  function displayLibrary(items,selectedId="",preserveName=false){
     libraryItems=items;
     const select=$("scene-library-select");
     select.innerHTML='<option value="">انتخاب صحنه...</option>';
@@ -433,25 +434,26 @@
     }
     select.value=selectedId;
     const selectedItem=items.find(item=>item.id===selectedId);
-    $("scene-library-name").value=selectedItem?.name||"";
+    if(!preserveName)$("scene-library-name").value=selectedItem?.name||"";
     libraryButtons();
   }
   async function fetchLibrary(selectedId=""){
-    if(!channel||libraryBusy)return;
+    if(!channel||libraryBusy||libraryFetching)return;
     const epoch=libraryEpoch;
-    libraryBusy=true;libraryButtons();
+    libraryFetching=true;libraryButtons();libraryStatus("در حال دریافت فهرست صحنه‌ها…");
     try{
       const data=await api(libraryPath());
       if(epoch!==libraryEpoch)return;
-      const currentId=$("scene-library-select").value, nameDraft=$("scene-library-name").value;
-      displayLibrary(data.scenes||[],selectedId||currentId);
-      if(nameDraft||currentId)$("scene-library-name").value=nameDraft;
+      const currentId=$("scene-library-select").value;
+      // Preserve the actual input value AND caret during a background read.
+      libraryLoaded=true;
+      displayLibrary(data.scenes||[],selectedId||currentId,true);
       libraryStatus("صحنه‌های ذخیره‌شده: "+libraryItems.length+" از ۳۲");
-    }catch(error){if(epoch===libraryEpoch)libraryStatus(error.message);}
-    finally{if(epoch===libraryEpoch){libraryBusy=false;libraryButtons();}}
+    }catch(error){if(epoch===libraryEpoch)libraryStatus(error.message+"؛ برای تلاش دوباره پنل را ببندید و باز کنید.");}
+    finally{if(epoch===libraryEpoch){libraryFetching=false;libraryButtons();}}
   }
   async function libraryOperation(operation){
-    if(!channel||libraryBusy||drag||saving)return;
+    if(!channel||!libraryLoaded||libraryBusy||libraryFetching||drag||saving)return;
     const epoch=libraryEpoch,version=draftVersion;
     const selectedId=$("scene-library-select").value;
     if(operation!=="create"&&!selectedId)return;
@@ -499,7 +501,7 @@
         return;
       }
       channel=nextChannel;
-      libraryEpoch++;libraryBusy=false;displayLibrary([]);
+      libraryEpoch++;libraryBusy=false;libraryFetching=false;libraryLoaded=false;displayLibrary([]);
       if($("scene-library")?.open)fetchLibrary();
       invalidateActualPreview();
       $("scene-render-status").textContent=scene.mode==="scene"

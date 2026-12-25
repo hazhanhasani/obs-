@@ -7,7 +7,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const {test} = require("node:test");
 
-function harness({canvasWidth=1000,canvasHeight=562.5,pointerEvents=true}={}) {
+function harness({canvasWidth=1000,canvasHeight=562.5,pointerEvents=true,libraryRequest=null}={}) {
   const elements = new Map();
   class Element {
     constructor(id) {
@@ -74,6 +74,7 @@ function harness({canvasWidth=1000,canvasHeight=562.5,pointerEvents=true}={}) {
     fit:"contain",opacity:100};
   let saved=null;
   const api=async (url,options)=>{
+    if(libraryRequest&&url.endsWith("/scene/library")&&!options)return libraryRequest;
     if(!options)return {base_file:null,layers:[layer]};
     saved=JSON.parse(options.body);
     return {ok:true,scene:{...saved}};
@@ -553,4 +554,24 @@ test('capture-lost pointer ID reuse begins a new gesture baseline',async()=>{
   await h.save();
   assert.equal(h.saved().layers[0].w,25);
   assert.equal(h.saved().layers[0].x,15);
+});
+
+test("an in-flight library GET leaves the name draft editable",async()=>{
+  let resolve;
+  const libraryRequest=new Promise(done=>resolve=done);
+  const h=harness({libraryRequest});await h.open();
+  const library=h.document.getElementById("scene-library");
+  const name=h.document.getElementById("scene-library-name");
+  const create=h.document.getElementById("scene-library-create");
+  name.value="Draft before list";name.dispatch("input",{});
+  assert.equal(create.disabled,true,"first mutation must wait for the initial list even before toggle fires");
+  library.open=true;library.dispatch("toggle",{});
+  try{
+    assert.equal(name.disabled,false,"read-only refresh cannot disable typing");
+    name.value="Draft during refresh";name.dispatch("input",{});
+    assert.equal(create.disabled,true,"must not mutate until list refresh completes");
+  }finally{resolve({scenes:[]});}
+  await new Promise(done=>setImmediate(done));
+  assert.equal(name.value,"Draft during refresh");
+  assert.equal(create.disabled,false);
 });

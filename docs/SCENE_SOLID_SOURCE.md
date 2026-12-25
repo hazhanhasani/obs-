@@ -32,3 +32,9 @@ Draft edits and snapshots do not change the running program.
 Tests verify real rendered RGB pixels, alpha, hidden sources, bounds,
 mixed file sources, actual H264/AAC audio mapping, browser editing and
 persistence. No VPS deployment or production benchmark is implied.
+
+The scene library's background list refresh keeps the name draft and caret
+editable while the list loads. Create/update/delete/load remain disabled until
+the request completes. A delayed-response browser regression test verifies
+that entering a name during a list refresh neither loses input nor starts a
+mutation prematurely.

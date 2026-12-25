@@ -559,3 +559,42 @@ test("fileless solid color supports real render, layer editing and named persist
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
  assert.deepEqual(errors,[]);await context.close();
 });
+
+test("scene library list refresh never disables or overwrites the name draft",async()=>{
+ const context=await browser.newContext({viewport:{width:390,height:900},isMobile:true,hasTouch:true});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ await page.locator("#menu-toggle").click();
+ const loaded=page.waitForResponse(r=>r.url().endsWith("/api/channels/main/scene"));
+ await page.locator('[data-page="scene"]').click();await loaded;
+ let entered,unblock;
+ const requested=new Promise(resolve=>entered=resolve);
+ const gate=new Promise(resolve=>unblock=resolve);
+ await page.route("**/api/channels/main/scene/library",async route=>{
+   if(route.request().method()==="GET"){entered();await gate;}
+   await route.continue();
+ });
+ try{
+   await page.locator("#scene-library summary").click();
+   await requested;
+   const name=page.locator("#scene-library-name");
+   // The list is deliberately still pending. Typing is independent of it.
+   assert.equal(await name.isEnabled(),true,"an in-flight GET must not disable the draft input");
+   await name.fill("Async draft");
+   await name.evaluate(el=>el.setSelectionRange(3,3));
+   assert.equal(await page.locator("#scene-library-create").isDisabled(),true,"mutations wait for the list");
+   const refreshed=page.waitForResponse(r=>r.url().endsWith("/scene/library")&&r.request().method()==="GET");
+   unblock();await refreshed;
+   await page.waitForFunction(()=>!document.querySelector("#scene-library-create").disabled);
+   assert.equal(await name.inputValue(),"Async draft");
+   assert.equal(await name.evaluate(el=>el.selectionStart),3,"refresh must preserve caret");
+   const saved=page.waitForResponse(r=>r.url().endsWith("/scene/library")&&r.request().method()==="POST");
+   await page.locator("#scene-library-create").click();
+   assert.equal((await saved).status(),201);
+   await page.locator("#scene-library-select option").filter({hasText:"Async draft"}).waitFor({state:"attached"});
+   assert.deepEqual(errors,[]);
+ }finally{unblock();await context.close();}
+});
