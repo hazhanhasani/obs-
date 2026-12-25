@@ -54,3 +54,11 @@ test('bounded history ignores no-ops, restores independent copies, truncates red
   h.clear();h.record(a,b,'text');h.record(b,c,'text');
   assert.deepEqual(h.undo(c),a);
 });
+test('group translation clamps one shared delta without distorting spacing',()=>{
+  const {translateGroup}=require('../dashboard/static/scene-transform.js');
+  const a={layer_id:'a',x:190,y:-195,w:12,h:30},b={layer_id:'b',x:10,y:15,w:40,h:8};
+  assert.deepEqual(translateGroup([a,b],20,-10),[{...a,x:200,y:-200},{...b,x:20,y:10}]);
+  assert.deepEqual(translateGroup([a,b],-.34,.26),[{...a,x:189.7,y:-194.7},{...b,x:9.7,y:15.3}]);
+  assert.deepEqual(translateGroup([],1,1),[]);
+  assert.equal(a.x,190);
+});

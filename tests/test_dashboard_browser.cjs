@@ -325,3 +325,86 @@ test("private HLS invitation management and separate viewer admission",async()=>
  assert.deepEqual(errors,[]);
  await guest.close();await context.close();
 });
+
+for(const width of [390,1440])test("group movement is atomic and excludes locked sources "+width,async()=>{
+ const context=await browser.newContext({viewport:{width,height:900},isMobile:width<600,hasTouch:width<600});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ if(width<600)await page.locator("#menu-toggle").click();
+ const waitScene=page.waitForResponse(r=>r.url().endsWith("/api/channels/main/scene"));
+ await page.locator('[data-page="scene"]').click();await waitScene;
+ // Clear the fixture draft, including any previous browser test's persisted layers.
+ for(const id of await page.locator("#scene-layer-list [data-select-layer]").evaluateAll(rows=>rows.map(r=>r.dataset.selectLayer))){
+   const lock=page.locator('[data-layer-lock="'+id+'"]');
+   if(await lock.getAttribute("aria-pressed")==="true")await lock.click();
+   await page.locator('[data-layer-remove="'+id+'"]').click();
+ }
+ const ids=[];
+ for(const [x,y] of [[10,10],[55,52],[70,10]]){
+   if(x===10){await page.locator("#scene-media").selectOption("logo.png");await page.locator("#scene-add").click();}
+   else await page.locator("#scene-add-text").click();
+   ids.push(await page.locator(".scene-list-row.active").getAttribute("data-select-layer"));
+   for(const [k,v] of Object.entries({x,y,w:20,h:18})){
+      await page.locator("#scene-"+k).fill(String(v));await page.locator("#scene-"+k).press("Tab");
+   }
+ }
+ const pos=id=>page.locator('.scene-item[data-layer="'+id+'"]').evaluate(el=>[parseFloat(el.style.left),parseFloat(el.style.top),parseFloat(el.style.width),parseFloat(el.style.height)]);
+ const click=async locator=>width<600?locator.tap():locator.click();
+ const toggle=id=>page.locator('[data-group-layer="'+id+'"]');
+ await click(page.locator('[data-layer-lock="'+ids[2]+'"]'));
+ assert.equal(await toggle(ids[2]).isDisabled(),true);
+ await click(toggle(ids[0]));await click(toggle(ids[1]));
+ assert.equal(await page.locator(".scene-item.group-selected").count(),2);
+ assert.equal(await page.locator(".scene-transform").count(),0);
+ const start=await Promise.all(ids.map(pos));
+ await click(page.locator("#scene-group-right"));
+ assert.deepEqual(await Promise.all(ids.map(pos)),start.map(([x,y,w,h],i)=>[x+(i<2?1:0),y,w,h]));
+ await click(page.locator("#scene-undo"));
+ assert.deepEqual(await Promise.all(ids.map(pos)),start);
+ await click(page.locator("#scene-redo"));
+ assert.deepEqual(await Promise.all(ids.map(pos)),start.map(([x,y,w,h],i)=>[x+(i<2?1:0),y,w,h]));
+ {
+   const item=page.locator('.scene-item[data-layer="'+ids[0]+'"]');
+   await item.scrollIntoViewIfNeeded();
+   const b=await item.boundingBox(),frame=await page.locator("#scene-items").boundingBox();
+   const x=b.x+b.width/2,y=b.y+b.height/2;
+   if(width===1440){
+     await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+frame.width*.04,y+frame.height*.06,{steps:10});await page.mouse.up();
+   }else{
+     const cdp=await context.newCDPSession(page);
+     const touch=(type,points)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints:points});
+     await touch("touchStart",[{x,y}]);
+     await touch("touchMove",[{x:x+frame.width*.04,y:y+frame.height*.06}]);
+     await touch("touchEnd",[]);await cdp.detach();
+   }
+   assert.deepEqual(await Promise.all(ids.map(pos)),start.map(([x,y,w,h],i)=>[x+(i<2?5:0),y+(i<2?6:0),w,h]));
+   await page.locator("#scene-undo").click();
+   assert.deepEqual(await Promise.all(ids.map(pos)),start.map(([x,y,w,h],i)=>[x+(i<2?1:0),y,w,h]));
+ }
+ await page.locator("#scene-items").focus();
+ await page.keyboard.press("Shift+ArrowRight");
+ assert.deepEqual(await Promise.all(ids.map(pos)),start.map(([x,y,w,h],i)=>[Math.round((x+(i<2?1.8:0))*10)/10,y,w,h]));
+ await click(page.locator("#scene-undo"));
+ assert.deepEqual(await Promise.all(ids.map(pos)),start.map(([x,y,w,h],i)=>[x+(i<2?1:0),y,w,h]));
+ await click(page.locator('[data-layer-visible="'+ids[0]+'"]'));
+ assert.equal(await toggle(ids[0]).isDisabled(),true);
+ assert.equal(await page.locator(".scene-item.group-selected").count(),1);
+ assert.equal(await page.locator("#scene-group-right").isDisabled(),true);
+ await click(page.locator("#scene-undo"));
+ assert.equal(await page.locator(".scene-item.group-selected").count(),2);
+ await click(page.locator("#scene-group-clear"));
+ assert.equal(await page.locator(".scene-item.group-selected").count(),0);
+ assert.equal(await page.locator("#scene-group-right").isDisabled(),true);
+ assert.equal(await page.locator(".scene-transform").count(),1);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+ const saved=page.waitForResponse(r=>r.url().endsWith("/api/channels/main/scene")&&r.request().method()==="PUT");
+ await page.locator("#scene-save").click();assert.equal((await saved).ok(),true);
+ const persisted=await page.evaluate(async()=>await (await fetch("/api/channels/main/scene")).json());
+ assert.deepEqual(ids.map(id=>{const l=[...persisted.layers,...persisted.text_layers].find(l=>l.layer_id===id);return [l.x,l.y,l.w,l.h];}),start.map(([x,y,w,h],i)=>[x+(i<2?1:0),y,w,h]));
+ assert.equal("groupIds" in persisted,false);
+ assert.deepEqual(errors,[]);
+ await context.close();
+});

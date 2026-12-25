@@ -93,6 +93,10 @@ Do not use the earlier frontend-only hot-copy procedure for this version.
 
 Choose server-default 25 fps, balanced 20 fps, or economy 15 fps while preserving the server bitrate limit and single encoder. See [settings and measured workload comparison](docs/SCENE_OUTPUT_PROFILES.md).
 
+### Temporary multi-selection
+
+Select multiple unlocked, visible layers and move them together in the browser, with atomic undo. No extra server processing. See [multi-selection controls](docs/SCENE_MULTI_SELECT.md).
+
 ### Source crop and rotation
 
 Trim up to 45% from each original source edge, rotate by quarter turns and retain the selection rectangle. See [source transform controls and limits](docs/SCENE_SOURCE_TRANSFORMS.md).

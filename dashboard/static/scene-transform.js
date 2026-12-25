@@ -34,6 +34,14 @@
     const h=north?tenth(bottom-y):south?clamp(tenth(initial.h+dy),MIN_SIZE,MAX_SIZE):initial.h;
     return {x,y,w:clamp(w,MIN_SIZE,MAX_SIZE),h:clamp(h,MIN_SIZE,MAX_SIZE)};
   }
+  function translateGroup(items,dx,dy){
+    if(!items.length)return [];
+    const bounded=(axis,delta)=>clamp(tenth(delta),
+      MIN_POSITION-Math.min(...items.map(l=>l[axis])),
+      MAX_POSITION-Math.max(...items.map(l=>l[axis])));
+    const x=bounded("x",dx),y=bounded("y",dy);
+    return items.map(l=>({...l,x:tenth(l.x+x),y:tenth(l.y+y)}));
+  }
   function handleRects(layer,frame){
     const x=(frame.left||0)+layer.x*frame.width/100,y=(frame.top||0)+layer.y*frame.height/100;
     const w=layer.w*frame.width/100,h=layer.h*frame.height/100,t=44;
@@ -90,7 +98,7 @@
     undo(current){if(!this.canUndo)return null;this.group=null;this.future.push(JSON.stringify(current));return JSON.parse(this.past.pop());}
     redo(current){if(!this.canRedo)return null;this.group=null;this.past.push(JSON.stringify(current));return JSON.parse(this.future.pop());}
   }
-  const engine={transform,handleRects,hitTest,snap,History,HANDLES,MIN_POSITION,MAX_POSITION,MIN_SIZE,MAX_SIZE};
+  const engine={transform,translateGroup,handleRects,hitTest,snap,History,HANDLES,MIN_POSITION,MAX_POSITION,MIN_SIZE,MAX_SIZE};
   if(typeof module!=="undefined")module.exports=engine;
   else root.StreamCoreTransform=engine;
 })(typeof window!=="undefined"?window:globalThis);

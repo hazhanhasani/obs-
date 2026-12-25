@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — temporary multi-selection
+- Touch-friendly per-layer selection and bounded group dragging, direction controls and keyboard movement.
+- Atomic undo/redo; locked or hidden layers excluded; no encoder or storage changes.
+
 ## Unreleased — source crop and rotation
 - Bounded four-edge source crops and clockwise quarter-turn rotation with independent reset, undo and persistence.
 - Maintain unrotated selection handles and source fit; shared actual FFmpeg composition graph.
