@@ -1,0 +1,10 @@
+# Optional; default Compose remains closed to external contribution.
+services:
+  mediamtx:
+    volumes:
+      - ./mediamtx.ingest.yml:/mediamtx.yml:ro
+    ports:
+      - "127.0.0.1:19350:1935"
+  dashboard:
+    environment:
+      INGEST_ENABLED: "true"

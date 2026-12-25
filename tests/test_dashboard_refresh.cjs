@@ -36,8 +36,8 @@ test("hidden tab cancels scheduled refresh and stops dashboard preview",()=>{
  assert.equal(x.timers.size,0);assert.equal(x.h.state.playerKey,null);
 });
 test("source draft is preserved on periodic render and isolated by channel",()=>{
- const vmContext={state:{sourceDraft:{channel:"main",mode:"file",file:"clip.mp4"},channel:"main"},$:(id)=>elements[id],esc:s=>s};
- const elements={"source-select":{value:""},"media-select":{value:"",innerHTML:""},"save-source":{innerHTML:""},"playlist-editor":{hidden:true}};
+ const vmContext={state:{sourceDraft:{channel:"main",mode:"file",file:"clip.mp4"},channel:"main"},$:(id)=>elements[id],esc:s=>s,clearIngestKey:()=>{}};
+ const elements={"source-select":{value:""},"media-select":{value:"",innerHTML:""},"save-source":{innerHTML:""},"playlist-editor":{hidden:true},"ingest-option":{},"ingest-editor":{},"ingest-status":{},"ingest-revoke":{}};
  const start=source.indexOf("function renderSource("),end=source.indexOf("function render(){",start);
  assert.ok(start>=0&&end>start,"renderSource helper should exist");
  vm.runInNewContext(source.slice(start,end)+"\nrenderSource({id:'main',mode:'test',file:null},[{kind:'video',file:'clip.mp4',name:'Clip'}]);",vmContext);

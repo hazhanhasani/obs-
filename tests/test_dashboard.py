@@ -32,6 +32,9 @@ class DashboardIntegrationTest(unittest.TestCase):
             token = response.json()["csrf"]
             headers = {"X-CSRF-Token": token}
             self.assertTrue(client.get("/api/session").json()["authenticated"])
+            self.assertFalse(client.get("/api/overview").json()["limits"]["ingest_enabled"])
+            self.assertEqual(client.post("/api/channels/main/ingest/key",headers=headers).status_code,422)
+            self.assertEqual(client.post("/internal/mediamtx/auth",json={}).status_code,403)
 
             self.assertEqual(
                 client.post("/api/channels", json={"id": "music", "name": "Music"}).status_code, 403

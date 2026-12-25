@@ -6,11 +6,11 @@
 | Area | Current StreamCore | Target |
 | --- | --- | --- |
 | Scene collections, switching | named editable scene library, explicit preview-to-program action | continuous seamless switching |
-| Sources | local H264 files, image, text, test source; bounded looping playlists and one-shot scheduling | recurring scheduling, solid color, authenticated network ingest, optional browser-based sources (resource budgets) |
+| Sources | local H264 files, image, text, test source; bounded looping playlists, one-shot scheduling, optional authenticated RTMP contribution | recurring scheduling, solid color, additional authorized network sources, optional browser-based sources (resource budgets) |
 | Audio | gain/mute, base and opt-in video routing and limiter | live meters and additional input types |
 | Transform/layout | normalized 8 handles, alignment, snap, lock, visibility, undo | rotation, crop, groups, multi-select, source duplication |
 | Filters/transitions | limited motion effects | color/opacity/keying; validated cut/fade; no false claim of zero interruption |
-| Output | RTMP/RTMPS fanout, HLS viewer, private bounded stream-copy recording | replay buffer, stream presets, health, SRT if justified; no redundant transcodes |
+| Output | RTMP/RTMPS fanout, HLS viewer, private bounded stream-copy recording, RTMP contribution relay | replay buffer, stream presets, health, SRT if justified; no redundant transcodes |
 | Studio control | responsive editor, frame preview | scene collections, hotkeys, preview/program, authenticated remote control |
 | Stats/administration | process metrics and single admin | privacy-preserving metrics, bounded events, roles, protected HLS, backups |
 | Desktop-only | no client OS/GPU/card access | remote capture with consent via a suitable client; platform devices/virtual camera/VST/native hardware encoders explicitly hardware-dependent |
@@ -24,4 +24,4 @@ No paid services or new persistent encoder for the scene library. No release or 
 - [x] Record CI and limitations; integrated after successful CI.
  
 ## Subsequent phases
-Audio mixer, playlist, one-shot scheduling and manual recording implemented; continue with safe encoder/output profiles, authenticated ingest and privacy controls; then transitions, additional source/filter/transform parity and operational analytics. Benchmark each under identical controlled workloads; do not claim hardware parity without testing.
+Audio mixer, playlist, one-shot scheduling and manual recording and optional authenticated RTMP contribution implemented; continue with safe encoder/output profiles and privacy controls; then transitions, additional source/filter/transform parity and operational analytics. Benchmark each under identical controlled workloads; do not claim hardware parity without testing.

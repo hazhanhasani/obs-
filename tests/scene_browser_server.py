@@ -9,7 +9,7 @@ import shutil
 root = tempfile.TemporaryDirectory(prefix="scene-browser-")
 os.environ.update(DATA_DIR=root.name + "/data", MEDIA_DIR=root.name + "/media",
                   ADMIN_USERNAME="browseradmin", ADMIN_PASSWORD="browser-test-password",
-                  SESSION_SECRET="browser-test-secret-" * 4, COOKIE_SECURE="false")
+                  SESSION_SECRET="browser-test-secret-" * 4, COOKIE_SECURE="false", INGEST_ENABLED="true")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dashboard"))
 import app
 from PIL import Image

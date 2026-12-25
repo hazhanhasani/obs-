@@ -95,7 +95,7 @@
             <div class="separator"></div>
             <div class="control-header"><span>منبع پخش</span><i class="bi bi-three-dots"></i></div>
             <label class="field-label" for="source-select">نوع منبع</label>
-            <select id="source-select" class="field"><option value="test">تصویر تست خودکار</option><option value="file">فایل ویدئویی (Loop)</option><option value="playlist">صف پخش پیوسته (Loop)</option><option value="scene">استودیو صحنه (متن / افکت)</option></select>
+            <select id="source-select" class="field"><option value="test">تصویر تست خودکار</option><option value="file">فایل ویدئویی (Loop)</option><option value="playlist">صف پخش پیوسته (Loop)</option><option value="scene">استودیو صحنه (متن / افکت)</option><option value="ingest" id="ingest-option" hidden disabled>ورودی زنده OBS (RTMP)</option></select>
             <label class="field-label" for="media-select">فایل ویدئویی</label>
             <select id="media-select" class="field"><option value="">فایلی انتخاب نشده</option></select>
             <div id="playlist-editor" hidden>
@@ -106,6 +106,20 @@
               <ol id="playlist-items" class="playlist-items" aria-label="ترتیب پخش"></ol>
               <p class="caption-mini" id="playlist-summary" role="status"></p>
               <button id="playlist-clear" class="mini-action danger" type="button">پاک‌کردن صف و انتخاب تصویر تست</button>
+            </div>
+            <div id="ingest-editor" hidden>
+              <p class="caption-mini">ابتدا تونل SSH امن را برقرار کنید؛ سپس منبع را ذخیره و پخش کانال را شروع کنید. کدک H.264 و صدای AAC؛ انتقال بدون انکود مجدد.</p>
+              <p class="caption-mini" id="ingest-status" role="status"></p>
+              <label class="field-label" for="ingest-server">OBS Server</label>
+              <input id="ingest-server" class="field" dir="ltr" readonly value="rtmp://127.0.0.1:19350/ingest">
+              <button id="ingest-rotate" class="mini-action" type="button">ساخت / تعویض کلید خصوصی</button>
+              <div id="ingest-secret" hidden>
+                <label class="field-label" for="ingest-key">Stream Key (فقط این بار نمایش داده می‌شود)</label>
+                <input id="ingest-key" class="field" dir="ltr" readonly autocomplete="off" spellcheck="false">
+                <button id="ingest-copy" class="mini-action" type="button">کپی کلید</button>
+                <button id="ingest-hide" class="mini-action" type="button">پنهان کردن</button>
+              </div>
+              <button id="ingest-revoke" class="mini-action danger" type="button">لغو کلید و توقف ورودی</button>
             </div>
             <button id="save-source" class="outline"><i class="bi bi-check2-circle"></i> ذخیره منبع پخش</button>
             <div class="separator"></div>

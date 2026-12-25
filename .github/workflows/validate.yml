@@ -28,6 +28,7 @@ jobs:
           python -m compileall -q dashboard
           cp .env.example .env
           docker compose --profile legacy-demo --profile legacy-file config --quiet
+          docker compose -f compose.yaml -f compose.ingest.yaml config --quiet
       - name: Verify actual browser resize handles (desktop and touch-width)
         run: |
           command -v google-chrome || command -v google-chrome-stable || command -v chromium
@@ -46,6 +47,15 @@ jobs:
             -v "$PWD/mediamtx.yml:/mediamtx.yml:ro" bluenviron/mediamtx:1.23.0@sha256:f4834aaaae8fc4ddd120c19e2355d970a3d261202a9050c4fa69e56c55ef8b4a
           trap 'docker rm -f streamcore-record-test >/dev/null 2>&1 || true' EXIT
           python tests/recording_rtmp_smoke.py
+      - name: Test actual isolated secure OBS contribution
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            https://github.com/bluenviron/mediamtx/releases/download/v1.23.0/mediamtx_v1.23.0_linux_amd64.tar.gz -o "$tmp/mediamtx.tar.gz"
+          echo "cd82c51ba450f2a495a54e3a2780c63cfe06fc2686ef453171b71759f1c30bbc  $tmp/mediamtx.tar.gz" | sha256sum -c
+          tar -xzf "$tmp/mediamtx.tar.gz" -C "$tmp" mediamtx
+          python tests/ingest_rtmp_smoke.py "$tmp/mediamtx"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -57,3 +67,21 @@ jobs:
           npm run test:browser
       - name: Build dashboard container
         run: docker compose build dashboard
+      - name: Verify the optional contribution Compose network
+        env:
+          STREAM_DOMAIN: ":80"
+          ADMIN_USERNAME: testadmin
+          ADMIN_PASSWORD: isolated-compose-password
+          SESSION_SECRET: isolated-compose-fixture-secret-000000000000000000
+          COOKIE_SECURE: "false"
+        run: |
+          cat > /tmp/streamcore-ingest-ci.yaml <<'YAML'
+          services:
+            caddy:
+              ports: !override
+                - "127.0.0.1:18080:80"
+          YAML
+          compose=(docker compose --project-name streamcore-ingest-ci -f compose.yaml -f compose.ingest.yaml -f /tmp/streamcore-ingest-ci.yaml)
+          trap '"${compose[@]}" down -v --remove-orphans' EXIT
+          "${compose[@]}" up -d --build mediamtx dashboard caddy
+          python tests/ingest_compose_smoke.py
