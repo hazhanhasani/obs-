@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — private HLS viewing
+- Per-channel opt-in private viewing, expiring and revocable invitation tokens, scoped signed viewer cookies.
+- Authorization of every HLS manifest and segment in the base Caddy route; default public mode, fail-closed.
+- Bounded in-memory 60-second authorization request statistics without viewer tracking.
+- Separate responsive Persian invitation page, API and real Caddy/MediaMTX tests.
+
 ## Unreleased — secure OBS live contribution
 - Opt-in loopback RTMP ingress, channel-scoped hashed private keys and actual connection revocation.
 - Single compressed packet relay without video or audio re-encoding; existing HLS, destinations and recording path unchanged.

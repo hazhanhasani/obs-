@@ -6,9 +6,18 @@
     respond 403
   }
 
-  handle_path /live/* {
-    reverse_proxy mediamtx:8888 {
-      header_down Location ^/ /live/
+  handle /live/* {
+    route {
+      forward_auth dashboard:8000 {
+        uri /internal/viewer/auth
+      }
+      uri strip_prefix /live
+      reverse_proxy mediamtx:8888 {
+        header_up -Cookie
+        header_up -Authorization
+        header_down Location ^/ /live/
+        header_down Cache-Control "no-store"
+      }
     }
   }
 

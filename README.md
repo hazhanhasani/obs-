@@ -65,8 +65,8 @@ Unlike a traditional desktop-based streaming setup, **StreamCore runs its media 
 | Timed playlists and automatic scheduling | ✅ Implemented on main (one-shot schedule) |
 | RTMP/RTMPS outbound multistream to Telegram, Instagram, Aparat, YouTube, Twitch, custom | ✅ Implemented (alpha, keys required) |
 | Authenticated OBS RTMP contribution | ✅ Implemented; opt-in SSH tunnel, H.264/AAC copy relay (unreleased) |
-| Viewer analytics and advanced graphs | 🛠️ Planned |
-| Protected paid/private HLS | 🛠️ Planned |
+| Privacy-preserving rolling HLS request statistics | ✅ Implemented on development branch; not unique viewers |
+| Private HLS with revocable channel-scoped invitation | ✅ Implemented on development branch; no payment or DRM |
 
 ## OBS-inspired scene editing — v0.9.0-alpha
 
@@ -112,6 +112,13 @@ and SSH tunnel, with no public RTMP listener by default. The existing program
 path is relayed with stream copy (no extra encoder). See
 [secure OBS contribution and operational limitations](docs/LIVE_INGEST.md).
 This capability is unreleased and not deployed to a VPS.
+
+### Private viewing and request statistics
+Each channel remains public until the administrator enables private viewing.
+Create time-limited, revocable invitations and view actual authorization request
+counts for the past 60 seconds, without tracking viewers' IP addresses.
+See [private viewing and limitations](docs/PRIVATE_VIEWERS.md). Unreleased;
+no live VPS deployment.
 
 ### Historical scene-editor fixes
 
@@ -526,7 +533,7 @@ For full configuration and safety notes, see the [deployment guide](docs/DEPLOYM
 
 - The admin panel uses a username, signed session cookies and CSRF checks, but this **alpha has not undergone a security audit**.
 - Keep `SESSION_SECRET` stable to decrypt destination keys after updates. FFmpeg's runtime process arguments are visible to privileged users on the VPS.
-- Stream playback is **public** in this version; do not upload private or paid content without access controls.
+- Stream playback is public by default. Private viewing requires explicit per-channel activation. Access control is not DRM; use HTTPS and do not expose MediaMTX directly.
 - Uploaded files must contain H.264 video. Video encoding/transcoding during broadcast is not automatic for file sources.
 - Actual viewer capacity depends primarily on VPS outbound bandwidth, bitrate, network quality, and whether a CDN is used.
 - Current CPU/RAM widgets should **not** be presented as comprehensive host-level telemetry, and the viewer counts in the concept images are illustrative.
@@ -540,7 +547,7 @@ For full configuration and safety notes, see the [deployment guide](docs/DEPLOYM
 - [ ] RTSP/SRT and authorized additional source types
 - [x] RTMP/RTMPS multi-destination output management (alpha)
 - [ ] Per-destination encoding presets, reliability telemetry, and verified platform health
-- [ ] Private viewer links, signed URLs and access policies
+- [x] Private viewer invitation links, signed scoped cookies, passwordless viewing and revocation (unreleased)
 - [ ] Accurate bitrate, traffic, concurrent viewer and service telemetry
 - [ ] Admin roles, event logs, backup and zero-downtime update workflow
 

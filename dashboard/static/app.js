@@ -16,8 +16,9 @@ async function api(path, opts={}){
   if(!res.ok)throw new Error(typeof data.detail==="string"?data.detail:"خطا در اجرای درخواست ("+res.status+")");
   return data;
 }
+function clearViewerLink(){clearTimeout(clearViewerLink.timer);$("viewer-link").value="";$("viewer-secret").hidden=true;}
 function clearIngestKey(){clearTimeout(clearIngestKey.timer);$("ingest-key").value="";$("ingest-secret").hidden=true;}
-function showLogin(){clearIngestKey();clearTimeout(state.timer);state.timer=null;state.csrf=null;state.sourceDraft=null;state.overview=null;$("app").hidden=true;$("login-page").hidden=false;stopPlayer();}
+function showLogin(){clearIngestKey();clearViewerLink();clearTimeout(state.timer);state.timer=null;state.csrf=null;state.sourceDraft=null;state.overview=null;$("app").hidden=true;$("login-page").hidden=false;stopPlayer();}
 async function bootstrap(){
   try{const s=await api("/session");if(!s.authenticated){showLogin();return;}state.csrf=s.csrf;$("app").hidden=false;$("login-page").hidden=true;await refresh(true);scheduleRefresh();}catch(e){showLogin();}
 }
@@ -114,15 +115,31 @@ function renderRecordingLibrary(data){
   const list=$("recording-library");
   if(list.dataset.markup!==html){list.innerHTML=html;list.dataset.markup=html;}
 }
+function renderViewer(selected){
+  const info=selected?.viewer||{private:false,invites:[]},metrics=info.requests_60s||{};
+  $("viewer-policy").textContent=info.private?"پخش خصوصی؛ فقط مدیر و دعوت معتبر":"پخش عمومی؛ بدون دعوت";
+  $("viewer-toggle").textContent=info.private?"بازگشت به پخش عمومی":"فعال‌کردن پخش خصوصی";
+  $("viewer-private").hidden=!info.private;
+  if(!info.private)clearViewerLink();
+  const shown=info.invites||[];
+  const markup=shown.map(i=>/^[a-f0-9]{32}$/.test(i.id)?
+    '<div class="playlist-actions"><span class="caption-mini">تا '+esc(new Date(i.expiry*1000).toLocaleString("fa-IR"))+'</span><button class="mini-action danger" type="button" data-revoke-invite="'+i.id+'">لغو دعوت</button></div>':"").join("")||'<p class="caption-mini">دعوت فعالی وجود ندارد.</p>';
+  if($("viewer-invites").dataset.markup!==markup){$("viewer-invites").innerHTML=markup;$("viewer-invites").dataset.markup=markup;}
+  $("viewer-invite").disabled=shown.length>=16;
+  $("viewer-requests").textContent=fa(metrics.allowed);
+  $("viewer-segments").textContent=fa(metrics.segments);
+  $("viewer-denied").textContent=fa(metrics.denied);
+}
 function render(){
   const data=state.overview, channels=data.channels, media=data.media;
-  if(!channels.some(c=>c.id===state.channel)){clearIngestKey();state.channel=channels[0]?.id||"main";}
+  if(!channels.some(c=>c.id===state.channel)){clearIngestKey();clearViewerLink();state.channel=channels[0]?.id||"main";}
   const selected=currentChannel();
   $("channel-select").innerHTML=channels.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");
   $("channel-select").value=state.channel;
   renderSource(selected,media);
   renderSchedule(selected);
   renderRecording(selected,data.recording);
+  renderViewer(selected);
   $("preview-channel").textContent=selected?.name||"کانال اصلی";
   $("preview-title").textContent=selected?.name||"StreamCore";
   const active=!!selected?.running, desired=!!selected?.desired;
@@ -351,7 +368,7 @@ function onVisibilityChange(){
   }
   if(state.csrf)refresh().catch(e=>console.error(e)).finally(scheduleRefresh);
 }
-function page(pageName){clearIngestKey();
+function page(pageName){clearIngestKey();clearViewerLink();
   if(pageName!=="dashboard" && state.playerKey!==null)stopPlayer();
   state.page=pageName;
   document.querySelectorAll("[data-view]").forEach(el=>el.hidden=el.dataset.view!==pageName);
@@ -371,7 +388,7 @@ function setup(){
   document.querySelectorAll("[data-page]").forEach(el=>el.addEventListener("click",()=>page(el.dataset.page)));
   document.querySelectorAll("[data-goto]").forEach(el=>el.addEventListener("click",()=>page(el.dataset.goto)));
   $("menu-toggle").addEventListener("click",()=>$("app").classList.toggle("menu-open"));
-  $("channel-select").addEventListener("change",(e)=>{clearIngestKey();state.channel=e.target.value;state.sourceDraft=null;render();});
+  $("channel-select").addEventListener("change",(e)=>{clearIngestKey();clearViewerLink();state.channel=e.target.value;state.sourceDraft=null;render();});
   $("source-select").addEventListener("change",()=>{
     state.sourceDraft=sourceDraft();
     renderSource(currentChannel(),state.overview?.media||[]);
@@ -454,6 +471,31 @@ function setup(){
     $("save-source").disabled=false;
     if(state.channel!==channel)return;
     if(ok){state.sourceDraft=null;render();toast("منبع کانال ثبت شد؛ در صورت نیاز پخش را دوباره شروع کنید.");}
+  });
+  $("viewer-toggle").addEventListener("click",async()=>{
+    const channel=state.channel,privateMode=!currentChannel()?.viewer?.private;
+    if(!confirm(privateMode?"تماشای عمومی این کانال متوقف می‌شود. فعال شود؟":"با عمومی‌کردن، همهٔ دعوت‌های قبلی لغو می‌شوند و هرکس لینک داشته باشد می‌تواند تماشا کند. ادامه؟"))return;
+    clearViewerLink();$("viewer-toggle").disabled=true;
+    try{if(await action("/channels/"+channel+"/viewer",{method:"PUT",body:json({private:privateMode})}))toast("سیاست دسترسی تغییر کرد.");}
+    finally{$("viewer-toggle").disabled=false;}
+  });
+  $("viewer-invite").addEventListener("click",async()=>{
+    const channel=state.channel;clearViewerLink();$("viewer-invite").disabled=true;
+    try{
+      const data=await api("/channels/"+channel+"/viewer/invite",{method:"POST",body:json({duration:Number($("viewer-duration").value)})});
+      await refresh(true);
+      if(state.channel===channel&&state.page==="dashboard"&&state.csrf&&!$("viewer-private").hidden){
+        $("viewer-link").value=location.origin+"/watch/"+channel+"#"+data.token;
+        $("viewer-secret").hidden=false;clearViewerLink.timer=setTimeout(clearViewerLink,120000);
+      }
+    }catch(error){toast(error.message);}finally{$("viewer-invite").disabled=(currentChannel()?.viewer?.invites||[]).length>=16;}
+  });
+  $("viewer-copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("viewer-link").value);toast("لینک دعوت کپی شد.");}catch(_){$("viewer-link").select();}});
+  $("viewer-hide").addEventListener("click",clearViewerLink);
+  $("viewer-invites").addEventListener("click",async event=>{
+    const button=event.target.closest("[data-revoke-invite]");if(!button||!confirm("این دعوت و نشست‌های آن لغو شوند؟"))return;
+    clearViewerLink();
+    if(await action("/channels/"+state.channel+"/viewer/invite/"+button.dataset.revokeInvite,{method:"DELETE"}))toast("دعوت لغو شد.");
   });
   $("copy-hls").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("hls-url").textContent);toast("لینک HLS کپی شد.");}catch(_){toast("کپی در این مرورگر مجاز نیست؛ لینک را دستی انتخاب کنید.");}});
   $("create-channel").addEventListener("click",openModal);document.querySelectorAll("[data-create]").forEach(el=>el.addEventListener("click",openModal));

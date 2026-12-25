@@ -198,3 +198,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .recording-actions{display:flex;flex-wrap:wrap;gap:8px}
 .recording-actions a{text-decoration:none;display:inline-flex;align-items:center}
 @media(max-width:500px){.recording-row{align-items:flex-start;flex-direction:column}.recording-actions{width:100%}}
+.viewer-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
+.viewer-stats .stat{min-width:0;padding:8px;display:grid;gap:4px;text-align:center}
+.viewer-stats .stat span{font-size:11px;overflow-wrap:anywhere}
+.viewer-stats .stat strong{font-size:18px}
+#viewer-invites .playlist-actions{justify-content:space-between;align-items:center;margin:8px 0}
