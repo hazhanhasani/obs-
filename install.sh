@@ -7,9 +7,54 @@ umask 077
 REPO_URL="https://github.com/hazhanhasani/obs-.git"
 APP_DIR="/opt/streamcore"
 ENV_FILE="$APP_DIR/.env"
+BACKUP_ROOT="/var/backups/streamcore"
 
-info() { printf '\033[1;36m[StreamCore]\033[0m %s\n' "$*"; }
-die() { printf '\033[1;31m[StreamCore ERROR]\033[0m %s\n' "$*" >&2; exit 1; }
+# No terminal clearing, artificial delays, or animation in redirected logs.
+UI_STAGE=0
+UI_TOTAL=8
+UI_LABEL=""
+UI_START=0
+UI_COLOR=0
+if [[ -t 1 && "${TERM:-dumb}" != dumb && -z "${NO_COLOR:-}" ]]; then UI_COLOR=1; fi
+paint() {
+  local color="$1"; shift
+  if (( UI_COLOR )); then printf '\033[%sm%s\033[0m' "$color" "$*"; else printf '%s' "$*"; fi
+}
+info() { printf '  %s %s\n' "$(paint '36' '•')" "$*"; }
+die() {
+  printf '\n%s %s\n' "$(paint '1;31' '[ERROR]')" "$*" >&2
+  if [[ -n "$UI_LABEL" ]]; then printf '  Stage %s/%s: %s\n' "$UI_STAGE" "$UI_TOTAL" "$UI_LABEL" >&2; fi
+  exit 1
+}
+banner() {
+  printf '\n'
+  paint '1;36' '╭────────────────────────────────────────────╮'; printf '\n'
+  paint '1;36' '│  STREAMCORE                                │'; printf '\n'
+  paint '36'   '│  SERVER-SIDE LIVE STUDIO                   │'; printf '\n'
+  paint '1;36' '╰────────────────────────────────────────────╯'; printf '\n'
+  printf '  Ubuntu setup  ·  Docker / FFmpeg / MediaMTX\n'
+  printf '  No paid services. Existing data stays in place.\n\n'
+}
+stage() {
+  UI_STAGE=$((UI_STAGE+1)); UI_LABEL="$*"; UI_START=$SECONDS
+  local bar="" i
+  for ((i=1;i<=UI_TOTAL;i++)); do
+    if ((i<UI_STAGE)); then bar+="="; elif ((i==UI_STAGE)); then bar+=">"; else bar+="."; fi
+  done
+  printf '\n%s  %s  %s\n' "$(paint '1;36' "[$UI_STAGE/$UI_TOTAL]")" "$(paint '36' "[$bar]")" "$(paint '1' "$UI_LABEL")"
+}
+stage_done() {
+  printf '  %s  %ss\n' "$(paint '1;32' 'OK')" "$((SECONDS-UI_START))"
+}
+preview_install() {
+  banner
+  local label
+  for label in "System prerequisites" "Domain & network" "Docker engine" "Existing installation safety" "Verified source" "Private configuration" "Build & launch" "HTTPS & health"; do
+    stage "$label"
+    info "Preview only — no action taken"
+  done
+  printf '\n%s\n' "PREVIEW COMPLETE — nothing installed or changed."
+}
 
 valid_domain() {
   local domain="$1" label
@@ -54,6 +99,8 @@ get_domain() {
 
 parse_domain_arg() {
   DOMAIN_CLI="${STREAMCORE_DOMAIN:-}"
+  INSTALL_REF=""
+  INSTALL_PREVIEW=0
   while [[ "$#" -gt 0 ]]; do
     case "$1" in
       --domain|-d)
@@ -61,8 +108,12 @@ parse_domain_arg() {
         DOMAIN_CLI="$2"
         shift 2
         ;;
+      --ref)
+        [[ "$#" -ge 2 && "$2" =~ ^[0-9a-f]{40}$ ]] || die "--ref must be a complete lowercase Git commit SHA (40 hex characters)."
+        INSTALL_REF="$2"; shift 2 ;;
+      --preview) INSTALL_PREVIEW=1; shift ;;
       --help|-h)
-        printf 'Usage: bash install.sh [--domain YOUR_DOMAIN]\n'
+        printf 'Usage: bash install.sh [--domain YOUR_DOMAIN] [--ref COMMIT_SHA] [--preview]\n'
         exit 0
         ;;
       *) die "Unknown option: $1" ;;
@@ -129,23 +180,93 @@ check_ports() {
   fi
 }
 
+preflight_existing() {
+  [[ ! -L "$APP_DIR" ]] || die "$APP_DIR cannot be a symlink."
+  if [[ ! -e "$APP_DIR" ]]; then info "New installation; no existing data to back up."; return; fi
+  [[ -d "$APP_DIR/.git" && -f "$ENV_FILE" ]] || die "Existing installation is incomplete or not a StreamCore checkout; refusing overwrite."
+  [[ "$(git -C "$APP_DIR" remote get-url origin || true)" == "$REPO_URL" ]] || die "Unexpected Git origin."
+  [[ "$(git -C "$APP_DIR" branch --show-current)" == main ]] || die "Existing checkout must be on main."
+  # Older installer chmod'ed this tracked script even though systemd invokes bash.
+  # Normalize only the exact known mode-only change, never altered contents or staged edits.
+  if [[ "$(git -C "$APP_DIR" diff --summary -- scripts/update-release.sh)" == " mode change 100644 => 100755 scripts/update-release.sh" ]] &&
+     git -C "$APP_DIR" diff --cached --quiet -- scripts/update-release.sh &&
+     [[ "$(git -C "$APP_DIR" hash-object scripts/update-release.sh)" == "$(git -C "$APP_DIR" rev-parse HEAD:scripts/update-release.sh)" ]]; then
+    chmod 0644 "$APP_DIR/scripts/update-release.sh"
+    info "Normalized legacy updater permission; file contents unchanged."
+  fi
+  [[ -z "$(git -C "$APP_DIR" status --porcelain --untracked-files=no)" ]] || die "Local tracked changes detected; refusing overwrite."
+  local container desired stamp stage_file
+  container="$(cd "$APP_DIR" && docker compose ps -q dashboard)" || die "Cannot inspect existing dashboard."
+  [[ -n "$container" ]] || die "Start the existing dashboard before upgrade so its database can be backed up."
+  local config_files
+  config_files="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project.config_files" }}' "$container")" || die "Cannot inspect existing Compose configuration."
+  if [[ "$config_files" == *compose.ingest.yaml* && "${COMPOSE_FILE:-}" != *compose.ingest.yaml* ]] && ! grep -Eq '^COMPOSE_FILE=.*compose.ingest.yaml([:[:space:]]|$)' "$ENV_FILE"; then
+    die "Existing OBS ingest overlay detected. Re-run with COMPOSE_FILE=compose.yaml:compose.ingest.yaml to preserve it."
+  fi
+  desired="$(cd "$APP_DIR" && docker compose exec -T dashboard python3 -c 'import sqlite3; db=sqlite3.connect("/data/streamcore.sqlite3"); print(db.execute("SELECT count(*) FROM channels WHERE desired=1").fetchone()[0])')" || die "Unable to determine active streams; upgrade stopped."
+  [[ "$desired" == 0 ]] || die "Stop all active channels and cancel imminent schedules before upgrading."
+  # Reject imminent scheduled starts as well as running channels.
+  (cd "$APP_DIR" && docker compose exec -T dashboard python3 -c '
+import sqlite3,time
+with sqlite3.connect("/data/streamcore.sqlite3") as db:
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type=? AND name=?",("table","channel_schedules")).fetchone():
+        if db.execute("SELECT 1 FROM channel_schedules WHERE status=? AND start_at<=? LIMIT 1",("pending",int(time.time())+1800)).fetchone():
+            raise SystemExit(1)
+') || die "A schedule is due within 30 minutes or cannot be checked; cancel it before upgrade."
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+  BACKUP_DIR="$BACKUP_ROOT/$stamp"
+  install -d -m 0700 "$BACKUP_DIR"
+  cp -p "$ENV_FILE" "$BACKUP_DIR/dot-env"
+  git -C "$APP_DIR" rev-parse HEAD > "$BACKUP_DIR/previous-commit"
+  stage_file="/tmp/streamcore-install-$stamp.sqlite3"
+  (cd "$APP_DIR" && docker compose exec -T dashboard python3 - "$stage_file" <<'PYBACKUP'
+import sqlite3,sys
+with sqlite3.connect("/data/streamcore.sqlite3") as src, sqlite3.connect(sys.argv[1]) as dst:
+    src.backup(dst)
+    if dst.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+        raise RuntimeError("Backup integrity check failed")
+PYBACKUP
+  ) || die "SQLite backup failed; upgrade stopped."
+  docker cp "$container:$stage_file" "$BACKUP_DIR/database.sqlite3" || die "Could not export database snapshot."
+  (cd "$APP_DIR" && docker compose exec -T dashboard rm -f -- "$stage_file") || die "Could not remove temporary backup."
+  chmod 600 "$BACKUP_DIR/"*
+  info "Private database + configuration backup: $BACKUP_DIR"
+  info "Uploaded media and Docker volumes will not be deleted."
+}
+
 get_project() {
   [[ ! -L "$APP_DIR" ]] || die "$APP_DIR cannot be a symlink."
+  local target stage_dir
   if [[ -d "$APP_DIR/.git" ]]; then
-    local origin
-    origin="$(git -C "$APP_DIR" remote get-url origin || true)"
-    [[ "$origin" == "$REPO_URL" ]] || die "The existing folder contains a different Git repository."
-    [[ -z "$(git -C "$APP_DIR" status --porcelain --untracked-files=no)" ]] || die "Local project changes detected; refusing to overwrite."
-    info "Updating existing StreamCore installation..."
-    git -C "$APP_DIR" fetch --quiet origin main
-    git -C "$APP_DIR" merge --ff-only --quiet origin/main || die "Fast-forward update failed."
+    info "Fetching StreamCore main (fast-forward only)…"
+    if [[ "$(git -C "$APP_DIR" rev-parse --is-shallow-repository)" == true ]]; then
+      git -C "$APP_DIR" fetch --quiet --unshallow origin main || die "Could not fetch full main history."
+    else
+      git -C "$APP_DIR" fetch --quiet origin main || die "Could not fetch main."
+    fi
+    target="${INSTALL_REF:-origin/main}"
+    git -C "$APP_DIR" merge-base --is-ancestor "$target" origin/main || die "Requested revision is not in repository main."
+    git -C "$APP_DIR" merge-base --is-ancestor HEAD "$target" || die "Refusing downgrade or unrelated history."
+    git -C "$APP_DIR" merge --ff-only --quiet "$target" || die "Fast-forward update failed."
   elif [[ -e "$APP_DIR" ]]; then
     die "$APP_DIR already exists and is not a StreamCore checkout."
   else
-    info "Downloading StreamCore..."
-    git clone --quiet --depth 1 --branch main "$REPO_URL" "$APP_DIR" || die "Cannot clone repository."
+    info "Downloading StreamCore…"
+    stage_dir="$(mktemp -d "${APP_DIR}.download.XXXXXXXX")"
+    if ! git clone --quiet --branch main "$REPO_URL" "$stage_dir"; then
+      rmdir "$stage_dir" 2>/dev/null || true
+      die "Could not clone repository."
+    fi
+    if [[ -n "$INSTALL_REF" ]]; then
+      if ! git -C "$stage_dir" merge-base --is-ancestor "$INSTALL_REF" origin/main ||
+         ! git -C "$stage_dir" checkout --quiet -B main "$INSTALL_REF"; then
+        die "Requested revision could not be verified in main. Temporary checkout: $stage_dir"
+      fi
+    fi
+    mv -T -- "$stage_dir" "$APP_DIR" || die "Could not install checkout."
   fi
   mkdir -p "$APP_DIR/media"
+  info "Revision: $(git -C "$APP_DIR" rev-parse --short HEAD)  |  Version: $(cat "$APP_DIR/VERSION")"
 }
 
 configure() {
@@ -154,6 +275,7 @@ configure() {
   password="$(env_value ADMIN_PASSWORD)"
   secret="$(env_value SESSION_SECRET)"
   if [[ -f "$ENV_FILE" ]]; then
+    EXISTING_CONFIG=1
     [[ $(printf '%s' "$password" | wc -c) -ge 12 && $(printf '%s' "$secret" | wc -c) -ge 32 ]] ||
       die "Existing .env credentials invalid; refusing to overwrite encrypted destination keys."
     [[ -n "$username" ]] || username="admin"
@@ -196,18 +318,24 @@ start_stack() {
     ufw allow 443/tcp >/dev/null
     ufw allow 443/udp >/dev/null
   fi
-  info "Validating and starting Docker services..."
+  info "Validating Compose, building the dashboard and starting services..."
   (cd "$APP_DIR" && docker compose config --quiet) || die "Invalid Docker Compose configuration."
-  (cd "$APP_DIR" && docker compose up -d --build --remove-orphans) || die "Containers failed to start. Inspect docker compose ps."
+  (cd "$APP_DIR" && docker compose up -d --build) || die "Containers failed to start. Inspect docker compose ps."
 }
 
 check_https() {
   local domain="$1" attempt reply
   info "Waiting for Caddy to issue a trusted SSL certificate..."
   for ((attempt=1;attempt<=24;attempt++)); do
+    if (( attempt==1 || attempt%4==0 )); then info "TLS readiness check $attempt/24"; fi
     reply="$(curl --noproxy '*' -fsS --max-time 8 "https://$domain/health" 2>/dev/null)" || reply=""
     if [[ "$reply" == *'"ok":true'* ]]; then
-      info "Valid HTTPS certificate and application health confirmed."
+      local running service
+      running="$(cd "$APP_DIR" && docker compose ps --status running --services)" || die "Could not inspect service health."
+      for service in dashboard mediamtx caddy; do
+        grep -Fxq "$service" <<< "$running" || die "Required service $service is not running."
+      done
+      info "Trusted HTTPS, application health and three services confirmed."
       return 0
     fi
     sleep 5
@@ -217,36 +345,60 @@ check_https() {
 
 main() {
   parse_domain_arg "$@"
-  prerequisites
-  info "StreamCore interactive one-command installation"
+  if (( INSTALL_PREVIEW )); then preview_install; return; fi
+  banner
+  trap 'printf "\n[ERROR] Stage %s/%s: %s (exit %s)\n" "$UI_STAGE" "$UI_TOTAL" "$UI_LABEL" "$?" >&2' ERR
   local domain old
+  EXISTING_CONFIG=0; BACKUP_DIR=""
+  stage "System prerequisites"
+  prerequisites
+  exec 9>/run/lock/streamcore-update.lock
+  flock -n 9 || die "Another StreamCore install/update is running; retry later."
+  stage_done
+  stage "Domain & network"
   old="$(env_value STREAM_DOMAIN)"
   if [[ -n "$DOMAIN_CLI" ]]; then
     domain="$DOMAIN_CLI"
-    info "Using domain: $domain (non-interactive mode)"
+    info "Using domain: $domain"
   else
     get_domain "$old"
     domain="$DOMAIN_INPUT"
   fi
-  info "Domain selected. Checking DNS..."
   dns_check "$domain"
   check_ports
+  stage_done
+  stage "Docker engine"
   install_docker
+  stage_done
+  stage "Existing installation safety"
+  preflight_existing
+  stage_done
+  stage "Verified source"
   get_project
+  stage_done
+  stage "Private configuration"
   configure "$domain"
+  stage_done
+  stage "Build & launch"
   start_stack
+  stage_done
+  stage "HTTPS & health"
   check_https "$domain"
-  info "Enabling stable GitHub Release auto-updates..."
+  info "Setting up release-update timer (active streams defer updates by default)."
   bash "$APP_DIR/scripts/install-updater.sh" || die "Could not install the release-update timer."
-  printf '\n\033[1;32m========= STREAMCORE READY =========\033[0m\n'
-  printf ' Panel    : https://%s\n' "$domain"
-  printf ' Username : %s\n' "$LOGIN_USERNAME"
-  printf ' Password : %s\n' "$LOGIN_PASSWORD"
-  printf ' HLS      : https://%s/live/main/index.m3u8\n' "$domain"
-  printf ' Location : /opt/streamcore\n'
-  printf ' Next     : Log in and press Start on the main channel.\n'
-  printf ' WARNING  : Keep these credentials private.\n'
-  printf '====================================\n'
+  stage_done
+  printf '\n%s\n' "$(paint '1;32' '╭────────────────────────────────────────────╮')"
+  printf '%s\n' "$(paint '1;32' '│  [8/8] [========] STREAMCORE READY          │')"
+  printf '%s\n' "$(paint '1;32' '╰────────────────────────────────────────────╯')"
+  printf '  Panel     https://%s\n' "$domain"
+  printf '  Username  %s\n' "$LOGIN_USERNAME"
+  if (( EXISTING_CONFIG )); then printf '  Password  unchanged (private .env)\n'; else printf '  Password  %s\n' "$LOGIN_PASSWORD"; fi
+  printf '  HLS       https://%s/live/main/index.m3u8\n' "$domain"
+  printf '  Location  %s\n' "$APP_DIR"
+  if [[ -n "$BACKUP_DIR" ]]; then printf '  Backup    %s\n' "$BACKUP_DIR"; fi
+  printf '  Next      Log in and press Start on the main channel.\n'
+  printf '  Keep your credentials private. Alpha: verify actual stream playback.\n\n'
+  (cd "$APP_DIR" && docker compose ps)
 }
 
 if [[ "${STREAMCORE_SOURCE_ONLY:-0}" != "1" ]]; then

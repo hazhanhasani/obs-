@@ -1,56 +1,64 @@
-# StreamCore VPS Deployment (Alpha)
+# راهنمای نصب StreamCore روی VPS (آلفا)
 
-## Prerequisites
+## پیش از نصب
 
-- Ubuntu 22.04+ VPS with Docker Engine and Compose v2.
-- DNS A/AAAA record pointing your domain to VPS; incoming TCP 80/443. Optional UDP 443.
-- Basic test: 2 vCPU / 2 GB RAM; higher resources for encoding and many viewers.
+- Ubuntu 22.04 یا جدیدتر با systemd، دسترسی sudo/root و منابع کافی.
+- دامنه یا زیردامنه با رکورد A به IPv4 عمومی VPS؛ رکورد AAAA اشتباه را اصلاح کنید.
+- برای صدور گواهی Caddy، پروکسی Cloudflare را در زمان نصب روی DNS-only قرار دهید. TCP 80/443 و UDP 443 اختیاری را در فایروال ارائه‌دهنده آزاد کنید.
+- برای آزمایش ساده ۲ vCPU و ۲ GB RAM پیشنهاد می‌شود؛ ظرفیت عملی به محتوا، پیچیدگی صحنه و ترافیک بستگی دارد.
 
-## One-command installation (recommended for new VPS)
+## نصب از ترمینال
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/hazhanhasani/obs-/main/install.sh | sudo bash
-```
-
-The installer prompts for your domain through the SSH terminal, checks that the DNS A record matches the VPS IPv4, installs Docker Engine + Compose as required, creates a randomly generated admin username/password and durable session encryption key, starts services and verifies trusted HTTPS. It displays the panel URL and credentials at the end **only if HTTPS validation succeeds**.
-
-Before running, configure the DNS A record; if using Cloudflare, use DNS-only while obtaining TLS certificates. Fix any stale AAAA records and allow inbound 80/443 TCP from the internet. Open the installer source on GitHub and inspect it before running code as root.
-
-Install location: `/opt/streamcore`. Re-running the installer preserves the existing credentials and data. `sudo cat /opt/streamcore/.env` reveals private credentials to anyone with root access; do not share this output. Never commit this file.
-
-## Deploy (manual)
+فایل نصب‌کننده را دانلود، بررسی و سپس اجرا کنید:
 
 ```bash
-git clone https://github.com/hazhanhasani/obs-.git
-cd obs-
-cp .env.example .env
-openssl rand -hex 24 # set ADMIN_PASSWORD
-# ADMIN_USERNAME=admin is the manual-install default
-openssl rand -hex 32 # set SESSION_SECRET
-nano .env # set STREAM_DOMAIN=stream.yourdomain.com
-docker compose up -d --build
-docker compose ps
+curl -fsSL https://raw.githubusercontent.com/hazhanhasani/obs-/main/install.sh -o streamcore-install.sh
+bash streamcore-install.sh --preview
+sudo bash streamcore-install.sh --domain stream.example.com
 ```
 
-Do not leave default CHANGE_ME values. In production set COOKIE_SECURE=true and use valid HTTPS. After setup open your domain, log in, select "کانال اصلی", and start the test source. HLS: https://stream.yourdomain.com/live/main/index.m3u8
-
-## Operations
+گزینهٔ `--preview` فقط نمای مراحل را نشان می‌دهد و هیچ دستوری روی سیستم اجرا نمی‌کند. اگر دامنه مشخص نشود، نصب‌کننده از ترمینال SSH آن را می‌پرسد. برای نصب commit مشخص، از **شناسهٔ کامل ۴۰ کاراکتری** استفاده کنید و نصب‌کننده را از همان commit بگیرید.
 
 ```bash
-docker compose logs --tail=100 dashboard
-docker compose logs --tail=100 mediamtx
-docker compose restart dashboard
-docker compose down
+REF=YOUR_VERIFIED_40_CHARACTER_COMMIT
+curl -fsSL "https://raw.githubusercontent.com/hazhanhasani/obs-/$REF/install.sh" -o streamcore-install.sh
+sudo bash streamcore-install.sh --ref "$REF"
 ```
 
-H.264 media can be uploaded in the dashboard and selected for continuous single-file looping. Private streams, timed playlists, transcoding workers and advanced telemetry are not yet available. Multistream destinations were added in v0.3.0-alpha.
+هشت مرحلهٔ واقعی نمایش داده می‌شوند: پیش‌نیازها، دامنه و شبکه، Docker، ایمنی نصب موجود، کد تأییدشده، تنظیمات خصوصی، ساخت و راه‌اندازی، و HTTPS/سلامت. موفقیت هر مرحله و زمان سپری‌شده فقط پس از تکمیل آن اعلام می‌شود. رنگ ANSI فقط در ترمینال سازگار فعال است (`NO_COLOR=1` برای غیرفعال‌کردن).
 
-## Security checks
+پس از سلامت HTTPS و فعال بودن Dashboard، MediaMTX و Caddy، نشانی پنل و نام کاربری نمایش داده می‌شود. رمز عبور تازه را خصوصی نگه دارید. محل نصب: `/opt/streamcore`. فایل `.env` شامل اطلاعات محرمانه است.
 
-- [ ] TLS certificates valid and browser requests use HTTPS.
-- [ ] Admin password and session secret generated uniquely.
-- [ ] RTMP (1935), MediaMTX HLS origin (8888), Docker Socket not publicly exposed.
-- [ ] Test start, stop, login, upload, codec rejection and recovery after reboot.
-- [ ] Set up disk and volume backups.
-- [ ] Use only licensed media.
-- [ ] Do not sell private stream access before HLS authentication is added.
+## ارتقای امن
+
+- ابتدا تمام پخش‌ها را متوقف و برنامه‌های قریب‌الوقوع را لغو کنید. در طول ارتقا پخش تازه آغاز نکنید؛ نصب بدون قطعی تضمین نمی‌شود.
+- نصب‌کننده از پایگاه SQLite با سازوکار backup خود SQLite و بررسی integrity، فایل محیط و commit قبلی در `/var/backups/streamcore/` پشتیبان می‌گیرد. فایل‌های رسانه و Docker volume حذف نمی‌شوند؛ از فایل‌های رسانه نیز نسخهٔ پشتیبان جداگانه تهیه کنید.
+- اگر پایگاه داده در دسترس نباشد، برنامه‌ای در ۳۰ دقیقهٔ آینده باشد یا پخش فعال باشد، ارتقا متوقف می‌شود. اگر نصب قبلی با overlay ورودی OBS اجرا شده، همان overlay را حفظ کنید:
+
+```bash
+sudo env COMPOSE_FILE=compose.yaml:compose.ingest.yaml bash streamcore-install.sh
+```
+
+- Git باید تمیز، متصل به main و دارای origin رسمی باشد. نصب commit قدیمی یا غیرمرتبط پذیرفته نمی‌شود.
+- در صورت خطای build یا سلامت، موفقیت اعلام نمی‌شود؛ خروجی خطا و مسیر پشتیبان را نگه دارید. نصب‌کنندهٔ تعاملی بازیابی خودکار کامل پایگاه داده ندارد. از حذف volume، بازنشانی Git یا بازنویسی دستی SQLite بدون بررسی پشتیبان خودداری کنید.
+- تایمر به‌روزرسانی انتشارهای پایدار GitHub را بررسی می‌کند. مسیر آن با نصب آزمایشی جدید متفاوت است؛ [راهنما](AUTO_UPDATES.md).
+
+## تست بعد از نصب
+
+1. نشانی HTTPS پنل را باز کنید و با حساب مدیر وارد شوید.
+2. در کانال اصلی، منبع آزمایشی را انتخاب و پخش را شروع کنید.
+3. از مرورگری جداگانه نشانی HLS نمایش‌داده‌شده در پنل را باز و تصویر واقعی را بررسی کنید.
+4. پخش را متوقف کنید، یک فایل آزمایشی مجاز بارگذاری کنید، صحنه بسازید و مصرف CPU/RAM را در داشبورد بررسی کنید.
+5. برای ورودی OBS، [راهنمای ورودی اختیاری](LIVE_INGEST.md) را اجرا کنید. پورت RTMP خام را عمومی نکنید.
+
+نمونه دستورهای نظارت:
+
+```bash
+cd /opt/streamcore
+sudo docker compose ps
+sudo docker compose logs --tail=80 dashboard
+sudo docker compose logs --tail=80 mediamtx
+sudo docker compose logs --tail=80 caddy
+```
+
+**هیچ‌گاه** بررسی TLS را غیرفعال نکنید، `.env` را در GitHub نگذارید یا Docker Socket و پورت‌های داخلی را عمومی نکنید. این نسخه آلفا است؛ تست CI به معنای تأیید نصب واقعی روی VPS شما نیست.

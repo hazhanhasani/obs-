@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0-alpha — VPS evaluation snapshot
+- Persian public README and deployment guide; eight-step terminal installer with true progress, elapsed times, no-op preview and exact commit pinning.
+- Existing-install upgrade checks, private SQLite/config backup, active/imminent broadcast guard and overlay protection.
+- Includes accumulated scene, audio, scheduling, playback, privacy, recording and replay improvements below. No production VPS deployment or stable release is claimed.
+
 ## Unreleased — browser program audio meter
 - Opt-in sampled peak and RMS from the existing program player; separate stereo analysis, no microphone, output audio, network stream or server process.
 - Release capture and Web Audio on stop, hidden tab, navigation and source reset; explicit unsupported/no audio states.
