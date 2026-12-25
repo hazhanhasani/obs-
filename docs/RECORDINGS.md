@@ -28,6 +28,6 @@ video keyframe; it does not save the earlier broadcast.
 
 Automated tests use local synthetic video and the actual remuxer (including
 its start/stop, file validation, authenticated download, deletion and browser
-workflow), quota and restart cases. CI additionally tests a real MediaMTX program over a loopback-only RTMP connection.
+workflow), quota and restart cases. The checksum-verified MediaMTX 1.23.0 binary was tested locally over loopback RTMP, and CI repeats the same smoke using the pinned OCI image. The new MoQ listener is explicitly disabled, since StreamCore does not use it.
 Production VPS throughput and CPU usage have not been independently measured. No release or live deployment
 is implied by a successful test.

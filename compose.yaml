@@ -1,7 +1,7 @@
 name: streamcore
 services:
   mediamtx:
-    image: bluenviron/mediamtx:1
+    image: bluenviron/mediamtx:1.23.0@sha256:f4834aaaae8fc4ddd120c19e2355d970a3d261202a9050c4fa69e56c55ef8b4a
     restart: unless-stopped
     volumes:
       - ./mediamtx.yml:/mediamtx.yml:ro

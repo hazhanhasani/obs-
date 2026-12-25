@@ -43,7 +43,7 @@ jobs:
       - name: Record actual isolated MediaMTX RTMP program
         run: |
           docker run -d --rm --name streamcore-record-test -p 127.0.0.1:19350:1935 \
-            -v "$PWD/mediamtx.yml:/mediamtx.yml:ro" bluenviron/mediamtx:1
+            -v "$PWD/mediamtx.yml:/mediamtx.yml:ro" bluenviron/mediamtx:1.23.0@sha256:f4834aaaae8fc4ddd120c19e2355d970a3d261202a9050c4fa69e56c55ef8b4a
           trap 'docker rm -f streamcore-record-test >/dev/null 2>&1 || true' EXIT
           python tests/recording_rtmp_smoke.py
       - uses: actions/setup-node@v4

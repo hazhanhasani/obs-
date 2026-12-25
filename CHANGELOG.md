@@ -3,7 +3,8 @@
 ## Unreleased — private program recordings
 - Explicit start/stop and authenticated MKV download/delete with no re-encoding.
 - Per-recording and total limits, disk reserve, interrupted-state recovery.
-- Real local FFmpeg recording and browser workflow tests.
+- Real local FFmpeg recording, MediaMTX loopback RTMP and browser workflow tests.
+- Pin MediaMTX 1.23.0 OCI digest and disable the unused MoQ listener.
 
 
 ## Unreleased — broadcast scheduling
