@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.2-alpha — bounded local event history
+- Authenticated operator/automated schedule event history in System, fixed codes only, no request data, credentials, IDs or addresses.
+- 512 rows / 14-day retention, sampled failed login; manual paginated reads, no new polling or daemon.
+- Best-effort logging with 250 ms SQLite lock guard, no broadcast interruption or compliance audit claim.
+
 ## 0.10.1-alpha — validated VPS-downloadable releases
 - Automated release publication for versioned alpha commits on main after full CI; exact tag, pinned installer, REVISION and SHA256SUMS assets. Stable tags remain separate.
 - Explicit opt-in alpha channel, numeric release selection, matching prerelease metadata and main ancestry; stable default preserved.

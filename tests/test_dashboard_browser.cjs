@@ -725,3 +725,42 @@ test("program audio meter captures separate MSE audio and video buffers",async()
  assert.equal(await page.locator("#meter-toggle").getAttribute("aria-pressed"),"false");
  assert.deepEqual(errors,[]);await context.close();
 });
+
+test("mobile local audit history shows fixed events and never polls or exposes identifiers",async()=>{
+ const context=await browser.newContext({viewport:{width:390,height:900},isMobile:true,hasTouch:true});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ let reads=0;page.on("request",r=>{if(new URL(r.url()).pathname==="/api/events")reads++;});
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ assert.equal(reads,0);
+ const statuses=await page.evaluate(async()=>{
+   const session=await (await fetch("/api/session")).json();
+   const headers={"Content-Type":"application/json","X-CSRF-Token":session.csrf};
+   const created=await fetch("/api/channels",{method:"POST",headers,body:JSON.stringify({id:"unlisted-audit-fixture",name:"Private raw fixture"})});
+   const deleted=await fetch("/api/channels/unlisted-audit-fixture",{method:"DELETE",headers});
+   return [created.status,deleted.status];
+ });
+ assert.deepEqual(statuses,[200,200]);
+ await page.locator("#menu-toggle").click();
+ await page.locator('[data-page="system"]').click();
+ await page.locator("#events-list tr").first().waitFor();
+ assert.equal(reads,1);
+ assert.ok((await page.locator("#events-list tr").first().textContent()).includes("حذف کانال"));
+ const content=await page.locator(".event-panel").textContent();
+ assert.ok(!content.includes("unlisted-audit-fixture")&&!content.includes("Private raw fixture"));
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+ await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+ await page.waitForTimeout(300);
+ assert.equal(reads,1);
+ const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/events");
+ await page.locator("#events-refresh").click();
+ assert.equal((await refreshed).status(),200);
+ await page.waitForFunction(()=>!document.querySelector("#events-refresh").disabled);
+ assert.equal(reads,2);
+ await page.locator("#menu-toggle").click();
+ await page.locator('[data-page="dashboard"]').click();
+ assert.equal(await page.locator("#events-list tr").count(),0);
+ assert.deepEqual(errors,[]);await context.close();
+});

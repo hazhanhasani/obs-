@@ -103,8 +103,10 @@ def tick(db, now):
     # No extra polling thread, writes only when a transition is due.
     rows = db.execute("""SELECT channel,start_at,end_at,status,weekly_days,weekly_time,weekly_zone,weekly_minutes FROM channel_schedules
         WHERE (status='pending' AND start_at<=?) OR (status='active' AND end_at<=?)""", (now, now)).fetchall()
+    events=[]
     for channel, start, end, status, mask, wall, zone, minutes in rows:
         if mask is not None and (status=="active" or now>=end or now-start>WEEKLY_GRACE):
+            events.append("schedule.stop" if status=="active" else "schedule.missed")
             if status=="active":
                 db.execute("UPDATE channels SET desired=0 WHERE id=?", (channel,))
             try:
@@ -112,14 +114,19 @@ def tick(db, now):
             except ValueError:
                 # A changed or unavailable timezone database must never poison the supervisor.
                 db.execute("UPDATE channel_schedules SET status='cancelled' WHERE channel=?", (channel,))
+                events.append("schedule.invalid")
             else:
                 db.execute("UPDATE channel_schedules SET start_at=?,end_at=?,status='pending' WHERE channel=?",
                            (next_start,next_start+minutes*60,channel))
         elif status == "pending" and now >= end:
+            events.append("schedule.missed")
             db.execute("UPDATE channel_schedules SET status='missed' WHERE channel=?", (channel,))
         elif status == "pending":
+            events.append("schedule.start")
             db.execute("UPDATE channels SET desired=1 WHERE id=?", (channel,))
             db.execute("UPDATE channel_schedules SET status='active' WHERE channel=?", (channel,))
         else:
+            events.append("schedule.stop")
             db.execute("UPDATE channels SET desired=0 WHERE id=?", (channel,))
             db.execute("UPDATE channel_schedules SET status='completed' WHERE channel=?", (channel,))
+    return events
