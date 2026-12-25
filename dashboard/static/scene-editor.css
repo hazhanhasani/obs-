@@ -459,3 +459,6 @@
 @media(max-width:870px){.studio-preview-footer button{min-height:44px}}
 @media(min-width:871px){.studio-grid>.studio-tools-dock{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:7px;min-height:0}.studio-view .studio-tools-dock .scene-edit-toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}.studio-view .studio-tools-dock .scene-mobile-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}.studio-view .studio-tools-dock .scene-size-presets,.studio-view .studio-tools-dock .scene-transform-commands{gap:4px}.studio-view .studio-tools-dock .scene-zoom-control label{white-space:normal}}
 .studio-docks .scene-actual-preview{padding:8px;border-radius:4px;background:#10151c}.studio-docks .scene-actual-heading{flex-wrap:wrap}.studio-docks .scene-actual-status{font-size:11px;line-height:1.55}.studio-docks .studio-help{border-radius:4px}
+/* Preserve an actual pointer-accessible margin for clipped/out-of-frame layers at desktop widths. */
+@media(min-width:871px){.studio-view .scene-workspace{padding-inline:44px}.studio-program-slot{padding-inline:44px}}
+.studio-grid[aria-busy=true]{cursor:progress;opacity:.7}

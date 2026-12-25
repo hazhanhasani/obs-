@@ -143,7 +143,7 @@ class DashboardIntegrationTest(unittest.TestCase):
         # destination, navigation stops the old decoder, and leaving studio clears opt-in.
         self.assertIn('if(pageName!==state.page && state.playerKey!==null)stopPlayer()', frontend)
         self.assertIn('if(pageName!=="scene")state.studioMonitor=false', frontend)
-        self.assertIn('const enabled=inDashboard||(inStudio&&state.studioMonitor)', frontend)
+        self.assertIn('const enabled=inDashboard||(inStudio&&state.studioMonitor&&!state.studioLoading)', frontend)
         self.assertIn('if(!enabled||document.hidden||!channel)', frontend)
 
     def test_offline_browser_assets_are_local_and_csp_allows_hls_worker(self):

@@ -1,6 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const state = {csrf:null, overview:null, channel:"main", page:"dashboard", playerKey:null, hls:null, studioMonitor:false, studioChannel:null, chartCPU:[], chartRAM:[], timer:null, refreshPending:null, sourceDraft:null, uploadRequest:null,replayBusy:false};
+const state = {csrf:null, overview:null, channel:"main", page:"dashboard", playerKey:null, hls:null, studioMonitor:false, studioChannel:null, studioLoading:false, chartCPU:[], chartRAM:[], timer:null, refreshPending:null, sourceDraft:null, uploadRequest:null,replayBusy:false};
 const providers = {telegram:"تلگرام",instagram:"اینستاگرام",aparat:"آپارات",youtube:"یوتیوب",twitch:"توییچ",custom:"RTMP اختصاصی"};
 const providersIcons = {telegram:"bi-telegram",instagram:"bi-instagram",aparat:"bi-collection-play",youtube:"bi-youtube",twitch:"bi-twitch",custom:"bi-broadcast"};
 const fa = (value) => Number(value || 0).toLocaleString("fa-IR");
@@ -199,12 +199,12 @@ function renderProgramMonitor(){
   if(root.parentElement!==parent){if(state.playerKey!==null)stopPlayer();parent.prepend(root);}
   const id=inStudio?state.studioChannel:state.channel;
   const channel=state.overview?.channels?.find(c=>c.id===id),active=!!channel?.running;
-  const enabled=inDashboard||(inStudio&&state.studioMonitor);
+  const enabled=inDashboard||(inStudio&&state.studioMonitor&&!state.studioLoading);
   $("preview-channel").textContent=channel?.name||"کانال انتخاب نشده";
   $("preview-title").textContent=channel?.name||"StreamCore";
   $("live-chip").textContent=active?"LIVE":"OFFLINE";$("live-chip").classList.toggle("live",active);
   const monitor=$("scene-monitor-program");
-  if(monitor){monitor.setAttribute("aria-pressed",String(!!state.studioMonitor));monitor.innerHTML=state.studioMonitor?'<i class="bi bi-stop-circle"></i> خاموش کردن مانیتور':'<i class="bi bi-display"></i> روشن کردن مانیتور';monitor.disabled=!channel;}
+  if(monitor){monitor.setAttribute("aria-pressed",String(!!state.studioMonitor));monitor.innerHTML=state.studioMonitor?'<i class="bi bi-stop-circle"></i> خاموش کردن مانیتور':'<i class="bi bi-display"></i> روشن کردن مانیتور';monitor.disabled=!channel||!!state.studioLoading;}
   const dock=$("studio-program-dock");if(dock)dock.dataset.enabled=String(!!state.studioMonitor);
   const status=$("studio-program-status");
   if(status){status.textContent=active?"پخش فعال • مانیتور HLS با تأخیر":channel?.desired?"در حال راه‌اندازی":"پخش متوقف";status.dataset.live=String(active);}

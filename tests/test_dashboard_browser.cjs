@@ -921,6 +921,21 @@ test("private Telegram document downloads as an attachment and is never a playba
  await context.close();
 });
 
+test("scene editor blocks draft changes during its initial asynchronous load",async()=>{
+ const context=await browser.newContext({viewport:{width:1440,height:900}});const page=await context.newPage();
+ let release,seen;const paused=new Promise(r=>release=r),requested=new Promise(r=>seen=r);
+ await page.route("**/api/channels/main/scene",async route=>{if(route.request().method()==="GET"){seen();await paused;}await route.continue();});
+ try{
+  await page.goto(url);await page.locator("#username").fill("browseradmin");await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();await page.locator("#server-status[data-state=online]").waitFor();
+  await page.locator('[data-page="scene"]').click();await requested;
+  assert.equal(await page.locator("#scene-add-solid").isDisabled(),true,"do not accept edits before the selected draft is loaded");
+  assert.equal(await page.locator("#scene-save").isDisabled(),true);
+  release();await page.locator("#scene-add-solid").click();
+  assert.equal(await page.evaluate(()=>window.StreamCoreScene.hasUnsaved()),true);
+  assert.equal(await page.locator("#scene-draft-indicator").isVisible(),true);
+ }finally{release();await context.close();}
+});
+
 for(const width of [390,1280,1440])test("broadcast control room workflow and draft-safe monitor "+width,async()=>{
  const context=await browser.newContext({viewport:{width,height:width===1280?720:900},isMobile:width<600,hasTouch:width<600});
  const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
