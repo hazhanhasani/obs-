@@ -1,6 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const state = {csrf:null, overview:null, channel:"main", page:"dashboard", playerKey:null, hls:null, chartCPU:[], chartRAM:[], timer:null, refreshPending:null, sourceDraft:null, uploadRequest:null,replayBusy:false};
+const state = {csrf:null, overview:null, channel:"main", page:"dashboard", playerKey:null, hls:null, studioMonitor:false, studioChannel:null, studioLoading:false, chartCPU:[], chartRAM:[], timer:null, refreshPending:null, sourceDraft:null, uploadRequest:null,replayBusy:false};
 const providers = {telegram:"تلگرام",instagram:"اینستاگرام",aparat:"آپارات",youtube:"یوتیوب",twitch:"توییچ",custom:"RTMP اختصاصی"};
 const providersIcons = {telegram:"bi-telegram",instagram:"bi-instagram",aparat:"bi-collection-play",youtube:"bi-youtube",twitch:"bi-twitch",custom:"bi-broadcast"};
 const fa = (value) => Number(value || 0).toLocaleString("fa-IR");
@@ -18,7 +18,7 @@ async function api(path, opts={}){
 }
 function clearViewerLink(){clearTimeout(clearViewerLink.timer);$("viewer-link").value="";$("viewer-secret").hidden=true;}
 function clearIngestKey(){clearTimeout(clearIngestKey.timer);$("ingest-key").value="";$("ingest-secret").hidden=true;}
-function showLogin(){resetEvents();clearIngestKey();clearViewerLink();clearTimeout(state.timer);state.timer=null;state.csrf=null;state.sourceDraft=null;state.overview=null;$("app").hidden=true;$("login-page").hidden=false;stopPlayer();}
+function showLogin(){resetEvents();clearIngestKey();clearViewerLink();clearTimeout(state.timer);state.timer=null;state.csrf=null;state.sourceDraft=null;state.overview=null;state.studioMonitor=false;state.studioChannel=null;$("app").hidden=true;$("login-page").hidden=false;stopPlayer();}
 async function bootstrap(){
   try{const s=await api("/session");if(!s.authenticated){showLogin();return;}state.csrf=s.csrf;$("app").hidden=false;$("login-page").hidden=true;await refresh(true);scheduleRefresh();}catch(e){showLogin();}
 }
@@ -53,6 +53,9 @@ function renderSource(selected,media){
   if($("media-select").innerHTML!==options)$("media-select").innerHTML=options;
   $("media-select").value=file||"";
   $("media-select").disabled=mode!=="file";
+  $("media-select").hidden=mode!=="file";
+  if($("media-select-label"))$("media-select-label").hidden=mode!=="file";
+  if($("transport-studio"))$("transport-studio").hidden=mode==="scene";
   $("playlist-editor").hidden=mode!=="playlist";
   if(mode==="playlist")renderPlaylist(draft?.playlist || selected?.playlist || [],media,options);
   $("save-source").innerHTML=mode==="scene"
@@ -172,11 +175,8 @@ function render(){
   renderSchedule(selected);
   renderRecording(selected,data.recording);
   renderViewer(selected);
-  $("preview-channel").textContent=selected?.name||"کانال اصلی";
-  $("preview-title").textContent=selected?.name||"StreamCore";
   const active=!!selected?.running, desired=!!selected?.desired;
   $("channel-status").innerHTML='<span class="dot '+(active?"green":"gray")+'"></span> '+(active?"در حال اجرا":desired?(selected?.mode==="ingest"?"در انتظار OBS":"در حال راه‌اندازی"):"متوقف");
-  $("live-chip").textContent=active?"LIVE":"OFFLINE";$("live-chip").classList.toggle("live",active);
   $("start-channel").disabled=desired;$("stop-channel").disabled=!desired;
   $("stream-error").textContent=selected?.error||"";
   $("stat-live").textContent=fa(channels.filter(c=>c.running).length);
@@ -188,11 +188,40 @@ function render(){
   $("hls-url").textContent=url;
   renderMedia(media);renderChannels(channels);renderDestinations(data.destinations || [], channels);renderEncoders(channels);renderChart(data.system.cpu,data.system.ram);
   window.StreamCoreScene?.sync(data);
-  const playerKey=state.channel+":"+(active?"live":"off");
-  if(!document.hidden && state.page==="dashboard" && playerKey!==state.playerKey){updatePlayer(url,active);}
-  if(state.page!=="dashboard" && state.playerKey!==null)stopPlayer();
+  renderProgramMonitor();
+}
+// One shared player/DOM node. Studio monitoring is opt-in and never starts a publisher.
+function renderProgramMonitor(){
+  const inStudio=state.page==="scene", inDashboard=state.page==="dashboard";
+  const root=$("program-monitor"),home=$("dashboard-monitor-home"),slot=$("studio-program-slot");
+  if(!root||!home||!slot)return;
+  const parent=inStudio?slot:home;
+  if(root.parentElement!==parent){if(state.playerKey!==null)stopPlayer();parent.prepend(root);}
+  const id=inStudio?state.studioChannel:state.channel;
+  const channel=state.overview?.channels?.find(c=>c.id===id),active=!!channel?.running;
+  const enabled=inDashboard||(inStudio&&state.studioMonitor&&!state.studioLoading);
+  $("preview-channel").textContent=channel?.name||"کانال انتخاب نشده";
+  $("preview-title").textContent=channel?.name||"StreamCore";
+  $("live-chip").textContent=active?"LIVE":"OFFLINE";$("live-chip").classList.toggle("live",active);
+  const monitor=$("scene-monitor-program");
+  if(monitor){monitor.setAttribute("aria-pressed",String(!!state.studioMonitor));monitor.innerHTML=state.studioMonitor?'<i class="bi bi-stop-circle"></i> خاموش کردن مانیتور':'<i class="bi bi-display"></i> روشن کردن مانیتور';monitor.disabled=!channel||!!state.studioLoading;}
+  const dock=$("studio-program-dock");if(dock)dock.dataset.enabled=String(!!state.studioMonitor);
+  const status=$("studio-program-status");
+  if(status){status.textContent=active?"پخش فعال • مانیتور HLS با تأخیر":channel?.desired?"در حال راه‌اندازی":"پخش متوقف";status.dataset.live=String(active);}
+  if(!enabled||document.hidden||!channel){
+    if(state.playerKey!==null)stopPlayer();
+    $("preview-empty").hidden=false;
+    $("preview-empty").querySelector("b").textContent=inStudio?"مانیتور برنامه خاموش است":"مانیتور برنامه";
+    $("preview-empty").querySelector("span").textContent=inStudio?"برای مشاهدهٔ خروجی واقعی، مانیتور را روشن کنید.":"کانال را روشن کنید تا تصویر اینجا نمایش داده شود";
+    return;
+  }
+  $("preview-empty").querySelector("b").textContent="مانیتور برنامه";
+  $("preview-empty").querySelector("span").textContent=active?"در حال دریافت خروجی HLS…":"این کانال در حال پخش نیست.";
+  const key=id+":"+(active?"live":"off");
+  if(key!==state.playerKey)updatePlayer(location.origin+"/live/"+encodeURIComponent(id)+"/index.m3u8",active,key);
   renderPreviewLatency(active);
 }
+
 function stopPlayer(){
   window.StreamCoreMeter?.stop();
   const vid=$("player");
@@ -207,11 +236,11 @@ function stopPlayer(){
 function renderPreviewLatency(active){
   const node=$("preview-latency");if(!node)return;
   const player=$("player"),latency=state.hls?.latency;
-  const real=active&&state.page==="dashboard"&&!document.hidden&&player&&!player.paused&&player.readyState>=2&&Number.isFinite(latency)&&latency>0&&latency<=3600;
+  const real=active&&(state.page==="dashboard"||(state.page==="scene"&&state.studioMonitor))&&!document.hidden&&player&&!player.paused&&player.readyState>=2&&Number.isFinite(latency)&&latency>0&&latency<=3600;
   node.textContent=real?"فاصله از لبهٔ پخش: "+latency.toLocaleString("fa-IR",{maximumFractionDigits:1})+" ثانیه":"فاصله از لبهٔ پخش: —";
 }
-function updatePlayer(url,active){
-  stopPlayer();state.playerKey=state.channel+":"+(active?"live":"off");
+function updatePlayer(url,active,key=state.channel+":"+(active?"live":"off")){
+  stopPlayer();state.playerKey=key;
   $("preview-empty").hidden=active;
   if(!active)return;
   const video=$("player");
@@ -478,13 +507,17 @@ async function loadEventLog(older=false){
 
 function page(pageName){clearIngestKey();clearViewerLink();
   if(state.page==="system"&&pageName!=="system")resetEvents();
-  if(pageName!=="dashboard" && state.playerKey!==null)stopPlayer();
+  if(pageName!==state.page && state.playerKey!==null)stopPlayer();
+  if(pageName!=="scene")state.studioMonitor=false;
+  const changed=state.page!==pageName;
   state.page=pageName;
   document.querySelectorAll("[data-view]").forEach(el=>el.hidden=el.dataset.view!==pageName);
-  document.querySelectorAll("[data-page]").forEach(el=>el.classList.toggle("active",el.dataset.page===pageName));
+  document.querySelectorAll("[data-page]").forEach(el=>{const active=el.dataset.page===pageName;el.classList.toggle("active",active);if(active)el.setAttribute?.("aria-current","page");else el.removeAttribute?.("aria-current");});
   $("page-heading").textContent=({dashboard:"داشبورد استریم",channels:"کانال‌ها",media:"کتابخانه رسانه",scene:"استودیو صحنه",system:"وضعیت سیستم",destinations:"پخش چندمقصدی",recordings:"کتابخانهٔ ضبط‌ها"})[pageName];
   $("app").classList.remove("menu-open");
+  if(changed)window.scrollTo?.(0,0);
   if(pageName==="dashboard" && state.overview)render();
+  else renderProgramMonitor();
   if(pageName==="scene")window.StreamCoreScene?.open(state.channel);
   if(pageName==="recordings"&&state.overview)renderRecordingLibrary(state.overview.recording);
   if(pageName==="system")loadEventLog();
@@ -500,6 +533,7 @@ function setup(){
   $("logout").addEventListener("click",async()=>{try{await api("/logout",{method:"POST"});}finally{showLogin();}});
   document.querySelectorAll("[data-page]").forEach(el=>el.addEventListener("click",()=>page(el.dataset.page)));
   document.querySelectorAll("[data-goto]").forEach(el=>el.addEventListener("click",()=>page(el.dataset.goto)));
+  $("scene-monitor-program")?.addEventListener("click",()=>{state.studioMonitor=!state.studioMonitor;renderProgramMonitor();});
   $("menu-toggle").addEventListener("click",()=>$("app").classList.toggle("menu-open"));
   $("channel-select").addEventListener("change",(e)=>{clearIngestKey();clearViewerLink();state.channel=e.target.value;state.sourceDraft=null;render();});
   $("source-select").addEventListener("change",()=>{
@@ -700,4 +734,4 @@ function setup(){
 function openModal(){$("modal").hidden=false;$("new-channel-name").focus();}
 function closeModal(){$("modal").hidden=true;$("channel-form").reset();}
 setup();bootstrap();
-window.addEventListener("DOMContentLoaded",()=>window.StreamCoreScene?.init({api,state,toast,page}));
+window.addEventListener("DOMContentLoaded",()=>window.StreamCoreScene?.init({api,state,toast,page,monitor:renderProgramMonitor}));

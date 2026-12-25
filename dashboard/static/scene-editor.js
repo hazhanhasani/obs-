@@ -5,8 +5,8 @@
   const $=(id)=>document.getElementById(id);
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   const safe=(x)=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  let api,overview,page,toast,appState;
-  let channel=null,baseFile=null,layers=[],textLayers=[],selected=null,dirty=false,drag=null;
+  let api,overview,page,toast,appState,monitor;
+  let channel=null,baseFile=null,layers=[],textLayers=[],selected=null,dirty=false,drag=null,loading=false;
   let canvasPreset="landscape",outputProfile="server",groupIds=[];
   const validOutputProfile=(v)=>["server","balanced","economy"].includes(v)?v:"server";
   function renderOutputProfile(){$("scene-output-profile").value=outputProfile;}
@@ -230,7 +230,7 @@
     dirty=true;
     $("scene-draft-indicator").hidden=false;
     invalidateActualPreview();
-    $("scene-save").disabled=saving;
+    $("scene-save").disabled=saving||loading;
     $("scene-note").dataset.state="dirty";$("scene-note").textContent="تغییرات ذخیره‌نشده — رندر را بررسی و سپس اعمال کنید.";
   }
   function resetDirty(){
@@ -249,7 +249,7 @@
     $("scene-media").innerHTML=visual.map(m=>'<option value="'+safe(m.file)+'">'+safe(m.name)+' ('+(m.kind==="image"?"تصویر":"ویدئو")+')</option>').join("")
       || '<option value="">ابتدا عکس یا ویدئو آپلود کنید</option>';
     if(visual.some(m=>m.file===old))$("scene-media").value=old;
-    $("scene-add").disabled=!visual.length;
+    $("scene-add").disabled=loading||!visual.length;
     renderMusic();
   }
   function preview(){
@@ -511,9 +511,32 @@
     }catch(error){if(epoch===libraryEpoch){libraryStatus(error.message);toast(error.message);}}
     finally{if(epoch===libraryEpoch){libraryBusy=false;libraryButtons();}}
   }
+  function sceneLoading(value){
+    loading=value;
+    const unavailable=value||!channel;
+    const workspace=$("studio-workspace");
+    if(workspace){workspace.inert=unavailable;workspace.setAttribute("aria-busy",String(value));}
+    $("scene-channel").disabled=value;
+    $("scene-canvas-preset").disabled=unavailable;
+    $("scene-add").disabled=unavailable||!media.some(m=>m.kind==="video"||m.kind==="image");
+    $("scene-add-solid").disabled=unavailable;
+    $("scene-add-text").disabled=unavailable;
+    $("scene-save").disabled=unavailable||saving||!dirty;
+    if(appState)appState.studioLoading=unavailable;
+    monitor?.();
+  }
   async function open(nextChannel){
-    if(dirty && nextChannel!==channel && !confirm("تغییرات ذخیره نشده‌اند؛ کانال عوض شود؟"))return;
+    if(!nextChannel)return;
+    if(drag){$("scene-channel").value=channel;return;}
+    if(dirty && nextChannel===channel){
+      // Reopening a local draft is not a reload; invalidate any outstanding request.
+      ++loadSequence;sceneLoading(false);
+      toast("تغییرات ذخیره‌نشده حفظ شدند؛ ابتدا صحنه را ذخیره کنید.");
+      return;
+    }
+    if(dirty && nextChannel!==channel && !confirm("تغییرات ذخیره نشده‌اند؛ کانال عوض شود؟")){$("scene-channel").value=channel;return;}
     const request=++loadSequence;
+    sceneLoading(true);
     try{
       const scene=await api("/channels/"+encodeURIComponent(nextChannel)+"/scene");
       if(request!==loadSequence)return;
@@ -523,6 +546,7 @@
         return;
       }
       channel=nextChannel;
+      if(appState)appState.studioChannel=channel;monitor?.();
       libraryEpoch++;libraryBusy=false;libraryFetching=false;libraryLoaded=false;displayLibrary([]);
       if($("scene-library")?.open)fetchLibrary();
       invalidateActualPreview();
@@ -540,7 +564,8 @@
       groupIds=[];selected=layers[0]?.layer_id||textLayers[0]?.layer_id||null;
       $("scene-channel").value=channel;
       history.clear();fillChoices();preview();resetDirty();showOutputBindings();
-    }catch(e){toast(e.message);}
+    }catch(e){if(request===loadSequence){toast(e.message);if(channel)$("scene-channel").value=channel;}}
+    finally{if(request===loadSequence)sceneLoading(false);}
   }
   function showOutputBindings(){
     const node=$("scene-output-bindings");
@@ -696,6 +721,7 @@
     select(id);checkpoint(before);markDirty();
   }
   function addSolid(){
+    if(loading)return;
     if(drag)return;
     if(layers.length>=8||staticLayerCount()>=5){toast("حداکثر ۵ لایه تصویری یا رنگی و ۸ لایه رسانه‌ای مجاز است.");return;}
     const before=snapshot();
@@ -716,6 +742,7 @@
     checkpoint(before);markDirty();preview();
   }
   function addText(){
+    if(loading)return;
     if(drag)return;
     if(textLayers.length>=5){toast("حداکثر پنج لایه متن مجاز است.");return;}
     const before=snapshot();
@@ -777,6 +804,7 @@
     }
   }
   async function save(){
+    if(loading)return;
     if(!channel)return;
     if(drag || saving){toast("ابتدا حرکت انگشت را تمام کنید.");return;}
     saving=true;
@@ -1077,7 +1105,7 @@
     checkpoint(before);markDirty();preview();recordGeometry();
   }
   function init(deps){
-    api=deps.api;toast=deps.toast;page=deps.page;appState=deps.state;
+    api=deps.api;toast=deps.toast;page=deps.page;appState=deps.state;monitor=deps.monitor;
     $("scene-channel").addEventListener("change",e=>open(e.target.value));
     for(const id of ["scene-audio-base-enabled","scene-audio-base-gain"])$(id)?.addEventListener("change",baseAudioChanged);
     for(const id of ["scene-music-file","scene-music-enabled","scene-music-gain"])$(id)?.addEventListener("change",musicChanged);
@@ -1154,6 +1182,10 @@
     }
     for(const name of ["effect","start","duration","repeat"])$("scene-"+name).addEventListener("change",inputChanged);
     $("scene-save").addEventListener("click",save);
+    document.querySelector?.("[data-studio-render]")?.addEventListener("click",()=>{
+      $("scene-render-actual").scrollIntoView({block:"center",behavior:"auto"});
+      $("scene-render-actual").click();
+    });
     $("scene-render-actual").addEventListener("click",renderActualPreview);
     $("scene-open-media").addEventListener("click",()=>page("media"));
     for(const n of fieldNames)$("scene-"+n).addEventListener("change",inputChanged);

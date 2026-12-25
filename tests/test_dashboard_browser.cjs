@@ -920,3 +920,105 @@ test("private Telegram document downloads as an attachment and is never a playba
  assert.deepEqual(errors,[]);
  await context.close();
 });
+
+// The browser suite shares the real isolated SQLite fixture. Earlier workbench
+// tests intentionally persist five visual sources; a subsequent add at capacity
+// is rejected by design. Establish a clean stopped scene for each draft test.
+async function resetDraftFixture(page){
+ const session=await (await page.request.get(url+"/api/session")).json();
+ assert.ok(session.csrf,"authenticated fixture session");
+ const r=await page.request.put(url+"/api/channels/main/scene",{headers:{"X-CSRF-Token":session.csrf},data:{base_file:null,canvas_preset:"landscape",output_profile:"server",layers:[],text_layers:[],audio_base_enabled:true,audio_base_gain_db:0,music:{file:null,enabled:true,gain_db:0}}});
+ assert.equal(r.status(),200,await r.text());
+ const saved=(await r.json()).scene;assert.equal(saved.layers.length,0);assert.equal(saved.text_layers.length,0);
+}
+
+test("scene editor blocks draft changes during its initial asynchronous load",async()=>{
+ const context=await browser.newContext({viewport:{width:1440,height:900}});const page=await context.newPage();
+ let release,seen;const paused=new Promise(r=>release=r),requested=new Promise(r=>seen=r);
+ await page.route("**/api/channels/main/scene",async route=>{if(route.request().method()==="GET"){seen();await paused;}await route.continue();});
+ try{
+  await page.goto(url);await page.locator("#username").fill("browseradmin");await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();await page.locator("#server-status[data-state=online]").waitFor();
+  await resetDraftFixture(page);await page.locator('[data-page="scene"]').click();await requested;
+  assert.equal(await page.locator("#scene-add-solid").isDisabled(),true,"do not accept edits before the selected draft is loaded");
+  assert.equal(await page.locator("#scene-save").isDisabled(),true);
+  release();await page.locator("#scene-add-solid").click();
+  assert.equal(await page.evaluate(()=>window.StreamCoreScene.hasUnsaved()),true);
+  assert.equal(await page.locator("#scene-draft-indicator").isVisible(),true);
+ }finally{release();await context.close();}
+});
+
+for(const width of [390,1280,1440])test("broadcast control room workflow and draft-safe monitor "+width,async()=>{
+ const context=await browser.newContext({viewport:{width,height:width===1280?720:900},isMobile:width<600,hasTouch:width<600});
+ const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ await resetDraftFixture(page);
+ assert.equal(await page.locator("#control-workflows #recording-start").count(),1,"recording separated from primary transport");
+ assert.equal(await page.locator("#control-workflows #schedule-editor").count(),1);
+ assert.equal(await page.locator("#control-workflows #viewer-editor").count(),1);
+ assert.equal(await page.locator(".control-column #recording-start").count(),0);
+ assert.equal(await page.locator("#media-select").isVisible(),false,"unrelated file control hidden for test source");
+ await page.locator("#source-select").selectOption("file");assert.equal(await page.locator("#media-select").isVisible(),true);
+ await page.locator("#source-select").selectOption("scene");assert.equal(await page.locator("#media-select").isVisible(),false);assert.equal(await page.locator("#transport-studio").isVisible(),false);
+ await page.locator("#source-select").selectOption("test");
+ const start=await page.locator("#start-channel").boundingBox(),monitor=await page.locator(".preview").boundingBox();
+ if(width>=1280){assert.ok(start.y<500);assert.ok(monitor.width>420);}else{const meter=await page.locator("#program-meter").boundingBox();assert.ok(start.y<meter.y,"mobile transport before diagnostics");}
+ if(width<870)await page.locator("#menu-toggle").click();
+ await page.locator('[data-page="scene"]').click();await page.locator("#scene-add-solid").click();
+ assert.equal(await page.locator("#studio-settings").evaluate(e=>e.closest(".studio-canvas-dock")===null),true,"advanced settings separate from preview");
+ if(width===1280){const canvas=await page.locator("#scene-canvas").boundingBox();assert.ok(canvas.y+canvas.height<=720,"full 720p editor frame should fit initial viewport: "+JSON.stringify(canvas));}
+ const initial=await page.locator("#scene-channel").inputValue();
+ const requests=[];page.on("request",r=>{if(r.method()==="PUT"||r.url().endsWith("/configure"))requests.push(r.url());});
+ assert.equal(await page.locator("#studio-program-slot #player").count(),1,"single player in program dock");
+ await page.locator("#scene-monitor-program").click();
+ assert.equal(await page.locator("#scene-monitor-program").getAttribute("aria-pressed"),"true");
+ assert.equal(await page.locator('[data-view="scene"]').isVisible(),true);
+ assert.equal(await page.locator("#preview-channel").textContent(),await page.locator("#scene-channel option:checked").textContent());
+ assert.equal(await page.evaluate(()=>window.StreamCoreScene.hasUnsaved()),true);
+ await page.locator("#scene-monitor-program").click();
+ assert.equal(await page.locator("#scene-monitor-program").getAttribute("aria-pressed"),"false");
+ if(width<870)await page.locator("#menu-toggle").click();
+ await page.locator('[data-page="dashboard"]').click();
+ assert.equal(await page.locator("#dashboard-monitor-home #player").count(),1);
+ assert.equal(await page.locator("#channel-select").inputValue(),initial);
+ if(width<870)await page.locator("#menu-toggle").click();
+ await page.locator('[data-page="scene"]').click();
+ assert.equal(await page.evaluate(()=>window.StreamCoreScene.hasUnsaved()),true);
+ assert.equal(await page.locator("#scene-draft-indicator").isVisible(),true);
+ assert.equal(await page.locator("#scene-monitor-program").getAttribute("aria-pressed"),"false");
+ assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+ await context.close();
+});
+
+test("studio program monitor requests only the selected live channel and releases on exit",async()=>{
+ const context=await browser.newContext({viewport:{width:1440,height:900}});
+ const page=await context.newPage(),requests=[],mutations=[];
+ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),{spawnSync}=require("node:child_process");
+ const hls=fs.mkdtempSync(path.join(os.tmpdir(),"studio-program-"));
+ try{
+ const encoded=spawnSync("ffmpeg",["-v","error","-f","lavfi","-i","color=c=0x12b886:s=320x180:r=25","-f","lavfi","-i","anullsrc=r=48000:cl=stereo","-t","5","-c:v","libx264","-threads","1","-pix_fmt","yuv420p","-g","25","-c:a","aac","-f","hls","-hls_time","1","-hls_list_size","0","-hls_playlist_type","vod",path.join(hls,"index.m3u8")]);
+ assert.equal(encoded.status,0,encoded.stderr.toString());
+ await page.route("**/live/**",route=>{const pathname=new URL(route.request().url()).pathname;requests.push(pathname);const name=path.basename(pathname);const file=path.join(hls,name);if(!fs.existsSync(file))return route.fulfill({status:404});return route.fulfill({status:200,contentType:name.endsWith(".m3u8")?"application/vnd.apple.mpegurl":"video/mp2t",path:file});});
+ await page.goto(url);await page.locator("#username").fill("browseradmin");await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ await page.locator('[data-page="scene"]').click();
+ const response=page.waitForResponse(r=>r.url().endsWith("/record-test/scene"));
+ await page.locator("#scene-channel").selectOption("record-test");await response;
+ await page.waitForFunction(()=>document.querySelector("#preview-channel").textContent==="Recording fixture");
+ assert.equal(requests.length,0,"monitor disabled by default");
+ page.on("request",r=>{if(r.method()==="PUT"||r.url().endsWith("/configure")||r.url().endsWith("/start")||r.url().endsWith("/stop"))mutations.push(r.url());});
+ await page.locator("#scene-monitor-program").click();
+ await page.waitForFunction(()=>document.querySelector("#scene-monitor-program").getAttribute("aria-pressed")==="true");
+ await page.waitForFunction(()=>{const v=document.querySelector("#player");return v.readyState>=2&&v.videoWidth===320&&v.currentTime>0;},{},{timeout:12000});
+ const pixel=await page.evaluate(()=>{const c=document.createElement("canvas");c.width=c.height=1;const ctx=c.getContext("2d");ctx.drawImage(document.querySelector("#player"),0,0,1,1);return Array.from(ctx.getImageData(0,0,1,1).data);});
+ assert.ok(pixel[1]>pixel[0]+80&&pixel[1]>pixel[2]+20,"actual decoded green program frame: "+pixel);
+ assert.ok(requests.some(path=>path==="/live/record-test/index.m3u8"),requests.join(","));
+ assert.ok(requests.every(path=>path.startsWith("/live/record-test/")));
+ assert.equal(await page.locator("video#player").count(),1);
+ await page.locator('[data-page="dashboard"]').click();
+ assert.equal(await page.locator("#dashboard-monitor-home #player").count(),1);
+ assert.equal(await page.locator("#scene-monitor-program").getAttribute("aria-pressed"),"false");
+ assert.deepEqual(mutations,[]);
+ }finally{await context.close();fs.rmSync(hls,{recursive:true,force:true});}
+});

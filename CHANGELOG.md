@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.12-alpha — broadcast control room
+- Separate the primary program monitor and transport from scheduling, recording, replay and access controls.
+- Dedicated two-monitor switcher: editable PVW and actual PGM, independent production docks for scene library/audio, sources and inspector.
+- Opt-in monitoring reuses the only HLS player for the exact selected scene channel; leaving the studio or hiding the tab releases playback. No extra server-side encoder or stream mutation.
+
 ## 0.10.11-alpha — persistent scene program switching
 - Keep one active scene renderer and persistent stream-copy RTMP publishing process; stage one compatible candidate, validate its AVC/AAC configuration and IDR, then rebase timestamps and switch without replacing egress.
 - No-op save leaves program untouched; preserve old scene on pre-cut rejection or timeout, transactional persistence, explicit rejection of incompatible live canvas/profile/source changes, bounded CPU/buffer and true process cleanup.

@@ -139,7 +139,12 @@ class DashboardIntegrationTest(unittest.TestCase):
             self.assertIn("disablepictureinpicture", html)
         frontend = (Path(__file__).resolve().parents[1] / "dashboard" / "static" / "app.js").read_text()
         self.assertIn("function uploadMediaFile(", frontend)
-        self.assertIn('if(pageName!=="dashboard" && state.playerKey!==null)stopPlayer()', frontend)
+        # A program monitor is now explicitly available in the studio. Regardless of
+        # destination, navigation stops the old decoder, and leaving studio clears opt-in.
+        self.assertIn('if(pageName!==state.page && state.playerKey!==null)stopPlayer()', frontend)
+        self.assertIn('if(pageName!=="scene")state.studioMonitor=false', frontend)
+        self.assertIn('const enabled=inDashboard||(inStudio&&state.studioMonitor&&!state.studioLoading)', frontend)
+        self.assertIn('if(!enabled||document.hidden||!channel)', frontend)
 
     def test_offline_browser_assets_are_local_and_csp_allows_hls_worker(self):
         import re
