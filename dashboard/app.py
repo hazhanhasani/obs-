@@ -19,7 +19,7 @@ import psutil
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from solid_sources import solid_source
 from starlette.middleware.sessions import SessionMiddleware
 from destinations import DestinationSupervisor, init_table
@@ -634,8 +634,31 @@ class ScheduleInput(BaseModel):
     end_at: int = Field(strict=True, gt=0)
 
 
+class WeeklyScheduleInput(BaseModel):
+    weekdays: list[int] = Field(min_length=1,max_length=7)
+    local_time: str = Field(max_length=5)
+    timezone: str = Field(max_length=100)
+    duration_minutes: int = Field(strict=True,ge=1,le=scheduler.MAX_WEEKLY_MINUTES)
+
+    @field_validator("weekdays",mode="before")
+    @classmethod
+    def validate_days(cls, value):
+        if not isinstance(value,list) or any(type(day) is not int for day in value):
+            raise ValueError("Weekdays must be integers")
+        return value
+
+
 @app.put("/api/channels/{channel}/schedule")
 def set_schedule(request: Request, channel: str, body: ScheduleInput):
+    return _set_schedule(request,channel,body)
+
+
+@app.put("/api/channels/{channel}/schedule/weekly")
+def set_weekly_schedule(request: Request, channel: str, body: WeeklyScheduleInput):
+    return _set_schedule(request,channel,body)
+
+
+def _set_schedule(request: Request, channel: str, body: ScheduleInput | WeeklyScheduleInput):
     authorize(request, unsafe=True)
     with controller.lock:
         with connect() as db:
@@ -647,7 +670,11 @@ def set_schedule(request: Request, channel: str, body: ScheduleInput):
             try:
                 # Reject invalid/missing sources before accepting a schedule.
                 controller.command(dict(row))
-                scheduler.save(db,channel,body.start_at,body.end_at,int(time.time()))
+                now=int(time.time())
+                if isinstance(body,WeeklyScheduleInput):
+                    scheduler.save_weekly(db,channel,body.weekdays,body.local_time,body.timezone,body.duration_minutes,now)
+                else:
+                    scheduler.save(db,channel,body.start_at,body.end_at,now)
             except ValueError as error:
                 raise HTTPException(status_code=422, detail=str(error))
             except OSError as error:

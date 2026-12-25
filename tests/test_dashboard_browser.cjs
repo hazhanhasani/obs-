@@ -598,3 +598,40 @@ test("scene library list refresh never disables or overwrites the name draft",as
    assert.deepEqual(errors,[]);
  }finally{unblock();await context.close();}
 });
+
+test("weekly schedule saves selected weekdays and explicit timezone, reloads and cancels",async()=>{
+ const context=await browser.newContext({viewport:{width:390,height:900},timezoneId:"Asia/Tehran",isMobile:true,hasTouch:true});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ await page.locator("#schedule-editor summary").click();
+ await page.locator("#schedule-mode").selectOption("weekly");
+ await page.locator('[name="schedule-day"][value="0"]').check();
+ await page.locator('[name="schedule-day"][value="2"]').check();
+ await page.locator("#schedule-time").fill("09:30");
+ await page.locator("#schedule-zone").fill("Asia/Tehran");
+ await page.locator("#schedule-duration").fill("45");
+ const refreshed=page.waitForResponse(r=>r.url().endsWith("/api/overview"));
+ await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));await refreshed;
+ assert.equal(await page.locator("#schedule-time").inputValue(),"09:30");
+ assert.equal(await page.locator("#schedule-duration").inputValue(),"45");
+ const saved=page.waitForResponse(r=>r.url().endsWith("/schedule/weekly")&&r.request().method()==="PUT");
+ await page.locator("#schedule-save").click();const response=await saved;
+ assert.equal(response.status(),200);
+ const schedule=(await response.json()).schedule;
+ assert.deepEqual(schedule.weekly,{weekdays:[0,2],local_time:"09:30",timezone:"Asia/Tehran",duration_minutes:45});
+ assert.equal(schedule.end_at-schedule.start_at,2700);
+ await page.reload();await page.locator("#server-status[data-state=online]").waitFor();
+ await page.locator("#schedule-editor summary").click();
+ assert.equal(await page.locator("#schedule-mode").inputValue(),"weekly");
+ assert.equal(await page.locator('[name="schedule-day"][value="0"]').isChecked(),true);
+ assert.equal(await page.locator("#schedule-zone").inputValue(),"Asia/Tehran");
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+ const cancelled=page.waitForResponse(r=>r.url().endsWith("/schedule")&&r.request().method()==="DELETE");
+ await page.locator("#schedule-cancel").click();assert.equal((await cancelled).status(),200);
+ await page.waitForFunction(()=>document.querySelector("#schedule-cancel").disabled);
+ assert.ok((await page.locator("#schedule-status").textContent()).includes("لغو شده"));
+ assert.deepEqual(errors,[]);await context.close();
+});

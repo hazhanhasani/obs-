@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — weekly broadcast schedule
+- One or more weekdays, explicit IANA timezone and bounded elapsed duration.
+- DST gap/fold handling, missed-window skipping and existing manual override.
+- Additive SQLite migration, existing supervisor, no extra daemon or encoder.
+
 ## Unreleased — solid-color source
 - Fileless, editable RGB layers with geometry, opacity, timing, ordering, lock, groups and named scene persistence.
 - Native FFmpeg graph color source; independent input numbering preserves existing audio maps.
