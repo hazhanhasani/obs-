@@ -1,3 +1,3 @@
-version=0.10.3-alpha
-reason=Retry publication after the validated schedule assertion and SQLite backup fixes.
-validated_parent=9c8ab2ec5a1d95d1e4344a77d02547e8017aab56
+version=0.10.11-alpha
+reason=Retry publication after the validated retiring-renderer teardown race fix.
+validated_parent=59e1a919630a1b4155b068bed0c058b4e0a0bc53
