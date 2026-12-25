@@ -95,6 +95,12 @@ and loop playback with the existing publisher using video stream copy. Audio
 uses AAC output; incompatible media are rejected before changing the source.
 See [media playlist usage and limits](docs/MEDIA_PLAYLIST.md).
 
+### Scheduled playback
+A stopped channel supports a persistent one-shot UTC broadcast window,
+displayed in the browser's local time; the existing supervisor drives the
+start and stop. Manual controls override scheduled playback.
+See [broadcast scheduling](docs/BROADCAST_SCHEDULE.md).
+
 ### Historical scene-editor fixes
 
 ## 📱 Four-corner mobile touch hotfix — v0.7.3-alpha

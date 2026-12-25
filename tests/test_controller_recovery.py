@@ -7,7 +7,11 @@ from test_dashboard import streamcore
 
 @contextmanager
 def desired_main():
-    yield SimpleNamespace(execute=lambda _: [dict(id='main', desired=1, mode='test', file=None)])
+    def execute(query, params=()):
+        if "channel_schedules" in query:
+            return SimpleNamespace(fetchall=lambda: [])
+        return [dict(id='main', desired=1, mode='test', file=None)]
+    yield SimpleNamespace(execute=execute)
 
 
 def test_controller_recovers_frozen_publisher_but_not_slow_publisher():

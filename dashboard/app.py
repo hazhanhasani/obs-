@@ -27,6 +27,7 @@ from scene import init_scene_db, scene_for, save_scene, remove_scene, is_scene_m
 from scene_geometry import canvas_size, CANVAS_PRESETS
 import scene_library
 import playlist
+import scheduler
 from PIL import Image, UnidentifiedImageError
 
 ROOT = Path(__file__).resolve().parent
@@ -73,6 +74,7 @@ def init_db():
             duration REAL NOT NULL DEFAULT 0, created INTEGER NOT NULL
         )""")
         playlist.init(db)
+        scheduler.init(db)
         db.execute("INSERT OR IGNORE INTO channels(id,name,created) VALUES('main','کانال اصلی',?)", (int(time.time()),))
 
 class ChannelNew(BaseModel):
@@ -188,6 +190,7 @@ class Controller:
     def reconcile(self):
         with self.lock:
             with connect() as db:
+                scheduler.tick(db, int(time.time()))
                 rows = [dict(x) for x in db.execute("SELECT * FROM channels")]
             enabled = {row["id"]: row for row in rows if row["desired"]}
             for channel in list(self.processes):
@@ -363,6 +366,7 @@ def overview():
         media = [dict(row) for row in db.execute("SELECT * FROM media ORDER BY created DESC, id DESC")]
         for channel in channels:
             channel["playlist"] = playlist.files(db, channel["id"])
+            channel["schedule"] = scheduler.get(db, channel["id"])
     for channel in channels:
         channel.update(controller.state(channel["id"]))
     try:
@@ -423,6 +427,7 @@ def configure(request: Request, channel: str, body: ChannelConfig):
                         raise HTTPException(status_code=404, detail="کانال پیدا نشد.")
                     playlist.recheck(db, MEDIA, stamps)
                     playlist.replace(db, channel, body.playlist)
+                    scheduler.cancel(db, channel)
                     db.execute("UPDATE channels SET mode='playlist',file=NULL,desired=0 WHERE id=?", (channel,))
                 controller.stop(channel)
             return {"ok": True}
@@ -438,15 +443,60 @@ def configure(request: Request, channel: str, body: ChannelConfig):
         source = (MEDIA / media["file"]).resolve()
         if not source.is_relative_to(MEDIA) or not source.is_file():
             raise HTTPException(status_code=422, detail="فایل انتخاب‌شده وجود ندارد.")
-    with connect() as db:
-        row = db.execute("SELECT desired FROM channels WHERE id=?", (channel,)).fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="کانال پیدا نشد.")
-        if body.clear_playlist:
-            playlist.replace(db, channel, [])
-        db.execute("UPDATE channels SET mode=?, file=?, desired=0 WHERE id=?",
-                   (body.mode, body.file if body.mode == "file" else None, channel))
-    controller.stop(channel)
+    with controller.lock:
+        with connect() as db:
+            row = db.execute("SELECT desired FROM channels WHERE id=?", (channel,)).fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="کانال پیدا نشد.")
+            if body.clear_playlist:
+                playlist.replace(db, channel, [])
+            scheduler.cancel(db, channel)
+            db.execute("UPDATE channels SET mode=?, file=?, desired=0 WHERE id=?",
+                       (body.mode, body.file if body.mode == "file" else None, channel))
+        controller.stop(channel)
+    return {"ok": True}
+
+
+class ScheduleInput(BaseModel):
+    start_at: int = Field(strict=True, gt=0)
+    end_at: int = Field(strict=True, gt=0)
+
+
+@app.put("/api/channels/{channel}/schedule")
+def set_schedule(request: Request, channel: str, body: ScheduleInput):
+    authorize(request, unsafe=True)
+    with controller.lock:
+        with connect() as db:
+            row = db.execute("SELECT * FROM channels WHERE id=?", (channel,)).fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="کانال پیدا نشد.")
+            if row["desired"]:
+                raise HTTPException(status_code=409, detail="ابتدا پخش را متوقف کنید.")
+            try:
+                # Reject invalid/missing sources before accepting a schedule.
+                controller.command(dict(row))
+                scheduler.save(db,channel,body.start_at,body.end_at,int(time.time()))
+            except ValueError as error:
+                raise HTTPException(status_code=422, detail=str(error))
+            except OSError as error:
+                raise HTTPException(status_code=422, detail="منبع پخش در دسترس نیست.")
+            return {"ok": True, "schedule": scheduler.get(db,channel)}
+
+
+@app.delete("/api/channels/{channel}/schedule")
+def cancel_schedule(request: Request, channel: str):
+    authorize(request, unsafe=True)
+    with controller.lock:
+        with connect() as db:
+            if not db.execute("SELECT id FROM channels WHERE id=?", (channel,)).fetchone():
+                raise HTTPException(status_code=404, detail="کانال پیدا نشد.")
+            saved = scheduler.get(db,channel)
+            scheduler.cancel(db,channel)
+            active = saved and saved["status"] == "active"
+            if active:
+                db.execute("UPDATE channels SET desired=0 WHERE id=?", (channel,))
+        if active:
+            controller.stop(channel)
     return {"ok": True}
 
 @app.post("/api/channels/{channel}/{operation}")
@@ -454,41 +504,48 @@ def control(request: Request, channel: str, operation: str):
     authorize(request, unsafe=True)
     if operation not in ("start", "stop"):
         raise HTTPException(status_code=404)
-    with connect() as db:
-        row = db.execute("SELECT * FROM channels WHERE id=?", (channel,)).fetchone()
-        if not row:
-            raise HTTPException(status_code=404)
-        if operation == "start":
-            try:
-                controller.command(dict(row))
-            except ValueError as error:
-                raise HTTPException(status_code=422, detail=str(error))
-        db.execute("UPDATE channels SET desired=? WHERE id=?",
-                   (1 if operation == "start" else 0, channel))
-    if operation == "stop":
-        controller.stop(channel)
-    else:
-        controller.next_retry.pop(channel, None)
-        controller.reconcile()
+    with controller.lock:
+        with connect() as db:
+            row = db.execute("SELECT * FROM channels WHERE id=?", (channel,)).fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="کانال پیدا نشد.")
+            if operation == "start":
+                try:
+                    controller.command(dict(row))
+                except ValueError as error:
+                    raise HTTPException(status_code=422, detail=str(error))
+            scheduler.cancel(db,channel)
+            db.execute("UPDATE channels SET desired=? WHERE id=?",
+                       (1 if operation == "start" else 0, channel))
+        if operation == "stop":
+            controller.stop(channel)
+        else:
+            controller.next_retry.pop(channel, None)
+            controller.reconcile()
     return {"ok": True}
+
 
 @app.delete("/api/channels/{channel}")
 def remove_channel(request: Request, channel: str):
     authorize(request, unsafe=True)
     if channel == "main":
         raise HTTPException(status_code=403, detail="کانال اصلی قابل حذف نیست.")
-    with connect() as db:
-        row = db.execute("SELECT id FROM channels WHERE id=?", (channel,)).fetchone()
-        if not row:
-            raise HTTPException(status_code=404)
-        scene_library.remove_channel_library(db, channel)
-        playlist.replace(db, channel, [])
-        db.execute("DELETE FROM channels WHERE id=?", (channel,))
+    with controller.lock:
+        with connect() as db:
+            row = db.execute("SELECT id FROM channels WHERE id=?", (channel,)).fetchone()
+            if not row:
+                raise HTTPException(status_code=404)
+            scene_library.remove_channel_library(db, channel)
+            playlist.replace(db, channel, [])
+            scheduler.remove(db,channel)
+            db.execute("DELETE FROM channels WHERE id=?", (channel,))
+        controller.stop(channel)
+        if playlist.SAFE_CHANNEL.fullmatch(channel):
+            (DATA / f"playlist-{channel}.ffconcat").unlink(missing_ok=True)
+    # Destination manager reads controller state under its own lock; do not
+    # acquire its lock while holding the controller lock.
     destination_manager.delete_channel(channel)
     remove_scene(connect, channel)
-    controller.stop(channel)
-    if playlist.SAFE_CHANNEL.fullmatch(channel):
-        (DATA / f"playlist-{channel}.ffconcat").unlink(missing_ok=True)
     return {"ok": True}
 
 async def save_media_stream(original: str, chunks):
