@@ -16,6 +16,14 @@ reported video frames, rather than only a live PID. This proves local muxer
 progress, not remote publication or viewer playback. Diagnostic stderr and
 secret-bearing command lines remain private. No schema/config migration is needed.
 
+The destination panel now measures recent local muxer output bitrate from
+FFmpeg total_size byte deltas over an 8–15 second monotonic window. Counters
+are bounded, reset on process replacement or a counter reset, and hidden
+when stale or unavailable. These are local muxed bytes, not TCP ACKs, actual
+network bandwidth or remote platform/viewer confirmation. The UI explicitly
+marks external playback as unverified. No new polling, encoder or database
+write is needed.
+
 ## OBS comparison
 
 References:
@@ -39,3 +47,9 @@ Deploy the full dashboard image during a maintenance window; rebuilding it
 interrupts running publishers. Verify internal preview and Telegram separately,
 including a destination outage/recovery. This patch has not been deployed or
 validated on the user's VPS. Saving a scene still restarts its encoder.
+
+A paced 12-second isolated FFmpeg-to-FFmpeg loopback RTMP experiment using
+320x180 moving test bars at 25 fps produced a healthy sample of 675.8 kbps and
+962,990 local muxed bytes near frame 288. This confirms FFmpeg's RTMP progress
+provides usable byte counters on that pipeline; it is not a production VPS,
+Telegram transport, or viewer measurement.
