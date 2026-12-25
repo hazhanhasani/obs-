@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — browser program audio meter
+- Opt-in sampled peak and RMS from the existing program player; separate stereo analysis, no microphone, output audio, network stream or server process.
+- Release capture and Web Audio on stop, hidden tab, navigation and source reset; explicit unsupported/no audio states.
+- Real Chromium decoded media and separate MSE audio/video verification.
+
 ## Unreleased — weekly broadcast schedule
 - One or more weekdays, explicit IANA timezone and bounded elapsed duration.
 - DST gap/fold handling, missed-window skipping and existing manual override.

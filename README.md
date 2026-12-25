@@ -56,7 +56,8 @@ Unlike a traditional desktop-based streaming setup, **StreamCore runs its media 
 | Persian/English text layers and timed Fade / Slide / Blink effects | ✅ Implemented (alpha) |
 | Drag-and-resize canvas layers; position, size, opacity, Contain/Cover | ✅ Implemented (alpha) |
 | Named scene library, draft loading and source duplication | ✅ Implemented on development branch; explicit apply preserves existing publication behavior |
-| Scene audio mixer (base and video layer mute/gain) | ✅ Implemented on development branch; explicit apply |
+| Scene audio mixer (base and video layer mute/gain) | ✅ Implemented; explicit apply |
+| Program peak/RMS audio meter | ✅ Browser-only, opt-in on compatible players (unreleased) |
 | Multi-channel create/start/stop (up to 8 configured channels) | ✅ Implemented |
 | Authenticated RTL dashboard | ✅ Implemented |
 | Per-channel local FFmpeg FPS / speed / CPU / memory monitoring | ✅ Implemented (alpha) |
@@ -104,6 +105,10 @@ Remove a chosen color from image and video layers, with adjustable similarity an
 ### Private replay buffer
 
 Save recent completed program segments into the private MKV library without re-encoding. See [replay controls and resource limits](docs/REPLAY_BUFFER.md).
+
+### Program audio meter
+
+Measure sampled program peak and RMS from the existing preview on compatible browsers, without another server reader, encoder or network stream. See [program meter controls and limitations](docs/PROGRAM_AUDIO_METER.md).
 
 ### Temporary multi-selection
 

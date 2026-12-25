@@ -7,10 +7,11 @@
   <meta name="description" content="StreamCore server-side live streaming control center">
   <title>StreamCore | کنترل پخش زنده</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="/assets/styles.css?v=0.9.5">
+  <link rel="stylesheet" href="/assets/styles.css?v=0.9.6">
   <link rel="stylesheet" href="/assets/scene-editor.css?v=0.9.4">
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.6.15/dist/hls.min.js" defer></script>
-  <script src="/assets/app.js?v=0.9.5" defer></script>
+  <script src="/assets/program-meter.js?v=1" defer></script>
+  <script src="/assets/app.js?v=0.9.6" defer></script>
   <script src="/assets/scene-transform.js?v=0.9.1" defer></script>
   <script src="/assets/scene-editor.js?v=0.9.4" defer></script>
 </head>
@@ -80,6 +81,15 @@
               <div class="preview-top"><span class="live-chip" id="live-chip">OFFLINE</span><span class="preview-channel" id="preview-channel">کانال اصلی</span></div>
               <div class="preview-bottom"><b id="preview-title">StreamCore Live</b><span id="preview-sub">HLS • Server-Side Streaming</span></div>
             </div>
+            <section id="program-meter" class="program-meter" data-state="off" aria-label="سنجش صدای برنامه">
+              <div class="program-meter-heading">
+                <div><h3>سطح صدای برنامه</h3><span id="meter-status" role="status">خاموش</span></div>
+                <button id="meter-toggle" class="mini-action" type="button" aria-pressed="false">فعال‌سازی سنجش</button>
+              </div>
+              <div class="program-meter-row"><label for="meter-peak">اوج (Peak)</label><meter id="meter-peak" min="-60" max="0" low="-36" high="-3" optimum="-12" value="-60"></meter><output id="meter-peak-value">—</output></div>
+              <div class="program-meter-row"><label for="meter-rms">میانگین (RMS)</label><meter id="meter-rms" min="-60" max="0" low="-36" high="-3" optimum="-12" value="-60"></meter><output id="meter-rms-value">—</output></div>
+              <p>صدای همین پیش‌نمایش، پیش از تنظیم بلندی صدای مرورگر؛ بدون ضبط، ارسال یا روشن کردن صدا.</p>
+            </section>
             <div class="stats-grid">
               <div class="stat"><span class="stat-icon teal"><i class="bi bi-hdd-network"></i></span><span class="stat-label">کانال‌های فعال</span><strong id="stat-live">۰</strong><span class="stat-foot">از کانال‌های ساخته‌شده</span></div>
               <div class="stat"><span class="stat-icon orange"><i class="bi bi-cpu"></i></span><span class="stat-label">مصرف CPU</span><strong id="stat-cpu">۰٪</strong><span class="stat-foot">مصرف گزارش‌شده سرویس</span></div>
