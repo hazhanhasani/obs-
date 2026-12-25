@@ -170,3 +170,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 @media(prefers-reduced-motion:reduce){
   .nav-item,.sidebar,.primary,.secondary,.soft-button,.outline{transition:none}
 }
+
+/* Bounded multi-file queue; readable RTL cards with large keyboard/touch controls. */
+#playlist-editor{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--surface2)}
+#playlist-editor .caption-mini{line-height:1.75;color:#aab8ca}
+#playlist-add{margin-top:10px}
+.playlist-items{margin:12px 0;padding-inline-start:24px;max-height:300px;overflow:auto}
+.playlist-items li{padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.playlist-actions{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.playlist-actions button{min-width:40px;min-height:36px}
+#playlist-editor button:disabled{opacity:.42;cursor:not-allowed}

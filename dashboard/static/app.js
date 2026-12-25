@@ -34,9 +34,31 @@ function renderSource(selected,media){
   if($("media-select").innerHTML!==options)$("media-select").innerHTML=options;
   $("media-select").value=file||"";
   $("media-select").disabled=mode!=="file";
+  $("playlist-editor").hidden=mode!=="playlist";
+  if(mode==="playlist")renderPlaylist(draft?.playlist || selected?.playlist || [],media,options);
   $("save-source").innerHTML=mode==="scene"
     ?'<i class="bi bi-layers"></i> ویرایش در استودیو صحنه'
     :'<i class="bi bi-check2-circle"></i> ذخیره منبع پخش';
+}
+function renderPlaylist(items,media,options){
+  const picker=$("playlist-media");
+  if(picker.innerHTML!==options){const old=picker.value;picker.innerHTML=options;picker.value=old;}
+  const html=items.map((name,i)=>{
+    const label=media.find(m=>m.file===name)?.name || "فایل ناموجود";
+    return '<li><span>'+esc(label)+'</span><div class="playlist-actions">'+
+      '<button class="mini-action" type="button" data-queue="up" data-index="'+i+'" aria-label="انتقال آیتم '+(i+1)+' به بالا" '+(i===0?"disabled":"")+'>↑</button>'+
+      '<button class="mini-action" type="button" data-queue="down" data-index="'+i+'" aria-label="انتقال آیتم '+(i+1)+' به پایین" '+(i===items.length-1?"disabled":"")+'>↓</button>'+
+      '<button class="mini-action danger" type="button" data-queue="remove" data-index="'+i+'" aria-label="حذف آیتم '+(i+1)+'">×</button></div></li>';
+  }).join("");
+  const list=$("playlist-items");
+  if(list.dataset.markup!==html){list.innerHTML=html;list.dataset.markup=html;}
+  $("playlist-summary").textContent=fa(items.length)+" از ۳۲ مورد؛ ذخیره منبع، پخش فعلی را متوقف می‌کند.";
+  $("playlist-add").disabled=items.length>=32;
+}
+function sourceDraft(){
+  const previous=state.sourceDraft?.channel===state.channel?state.sourceDraft:null;
+  return {channel:state.channel,mode:$("source-select").value,file:$("media-select").value,
+          playlist:[...(previous?.playlist || currentChannel()?.playlist || [])],clear_playlist:previous?.clear_playlist||false};
 }
 function render(){
   const data=state.overview, channels=data.channels, media=data.media;
@@ -294,14 +316,27 @@ function setup(){
   $("menu-toggle").addEventListener("click",()=>$("app").classList.toggle("menu-open"));
   $("channel-select").addEventListener("change",(e)=>{state.channel=e.target.value;state.sourceDraft=null;render();});
   $("source-select").addEventListener("change",()=>{
-    const mode=$("source-select").value;
-    state.sourceDraft={channel:state.channel,mode,file:$("media-select").value};
-    $("media-select").disabled=mode!=="file";
-    $("save-source").innerHTML=mode==="scene"
-      ?'<i class="bi bi-layers"></i> ویرایش در استودیو صحنه'
-      :'<i class="bi bi-check2-circle"></i> ذخیره منبع پخش';
+    state.sourceDraft=sourceDraft();
+    renderSource(currentChannel(),state.overview?.media||[]);
   });
-  $("media-select").addEventListener("change",()=>{state.sourceDraft={channel:state.channel,mode:$("source-select").value,file:$("media-select").value};});
+  $("media-select").addEventListener("change",()=>{state.sourceDraft=sourceDraft();});
+  $("playlist-add").addEventListener("click",()=>{
+    const draft=sourceDraft(),file=$("playlist-media").value;
+    if(file && draft.playlist.length<32){draft.playlist.push(file);draft.clear_playlist=false;state.sourceDraft=draft;renderSource(currentChannel(),state.overview?.media||[]);}
+  });
+  $("playlist-items").addEventListener("click",event=>{
+    const button=event.target.closest("[data-queue]");if(!button||button.disabled)return;
+    const draft=sourceDraft(),i=Number(button.dataset.index),op=button.dataset.queue;
+    if(!Number.isInteger(i)||i<0||i>=draft.playlist.length)return;
+    if(op==="remove")draft.playlist.splice(i,1);
+    else {const j=op==="up"?i-1:i+1;if(j<0||j>=draft.playlist.length)return;[draft.playlist[i],draft.playlist[j]]=[draft.playlist[j],draft.playlist[i]];}
+    state.sourceDraft=draft;renderSource(currentChannel(),state.overview?.media||[]);
+  });
+  $("playlist-clear").addEventListener("click",()=>{
+    const draft=sourceDraft();draft.playlist=[];draft.mode="test";draft.clear_playlist=true;
+    state.sourceDraft=draft;renderSource(currentChannel(),state.overview?.media||[]);
+    toast("صف در پیش‌نویس پاک شد؛ برای اعمال، منبع را ذخیره کنید.");
+  });
   document.addEventListener("visibilitychange",onVisibilityChange);
   $("start-channel").addEventListener("click",()=>action("/channels/"+state.channel+"/start",{method:"POST"}));
   $("stop-channel").addEventListener("click",()=>action("/channels/"+state.channel+"/stop",{method:"POST"}));
@@ -309,7 +344,13 @@ function setup(){
     const mode=$("source-select").value,file=$("media-select").value;
     if(mode==="scene"){page("scene");return;}
     if(mode==="file"&&!file){toast("ابتدا یک فایل ویدئویی انتخاب کنید.");return;}
-    const ok=await action("/channels/"+state.channel+"/configure",{method:"POST",body:json({mode,file:mode==="file"?file:null})});
+    const draft=sourceDraft();
+    if(mode==="playlist"&&!draft.playlist.length){toast("ابتدا حداقل یک ویدئو به صف اضافه کنید.");return;}
+    const channel=state.channel;
+    $("save-source").disabled=true;
+    const ok=await action("/channels/"+channel+"/configure",{method:"POST",body:json({mode,file:mode==="file"?file:null,playlist:mode==="playlist"?draft.playlist:[],clear_playlist:draft.clear_playlist})});
+    $("save-source").disabled=false;
+    if(state.channel!==channel)return;
     if(ok){state.sourceDraft=null;render();toast("منبع کانال ثبت شد؛ در صورت نیاز پخش را دوباره شروع کنید.");}
   });
   $("copy-hls").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("hls-url").textContent);toast("لینک HLS کپی شد.");}catch(_){toast("کپی در این مرورگر مجاز نیست؛ لینک را دستی انتخاب کنید.");}});

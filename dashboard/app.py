@@ -26,6 +26,7 @@ from telemetry import ProgressTracker
 from scene import init_scene_db, scene_for, save_scene, remove_scene, is_scene_media_used, scene_command, preflight_scene, validate_scene, validate_text_layers, scene_snapshot_command
 from scene_geometry import canvas_size, CANVAS_PRESETS
 import scene_library
+import playlist
 from PIL import Image, UnidentifiedImageError
 
 ROOT = Path(__file__).resolve().parent
@@ -71,6 +72,7 @@ def init_db():
             file TEXT UNIQUE NOT NULL, name TEXT NOT NULL, bytes INTEGER NOT NULL,
             duration REAL NOT NULL DEFAULT 0, created INTEGER NOT NULL
         )""")
+        playlist.init(db)
         db.execute("INSERT OR IGNORE INTO channels(id,name,created) VALUES('main','کانال اصلی',?)", (int(time.time()),))
 
 class ChannelNew(BaseModel):
@@ -80,6 +82,8 @@ class ChannelNew(BaseModel):
 class ChannelConfig(BaseModel):
     mode: str
     file: str | None = None
+    playlist: list[str] = Field(default_factory=list, max_length=playlist.MAX_ITEMS)
+    clear_playlist: bool = False
 
 class Credentials(BaseModel):
     username: str = Field(min_length=3, max_length=32)
@@ -136,6 +140,14 @@ class Controller:
     def command(self, row):
         target = "rtmp://mediamtx:1935/" + row["id"]
         base = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "warning", "-y"]
+        if row["mode"] == "playlist":
+            with connect() as db:
+                names = playlist.files(db, row["id"])
+            source = playlist.manifest(MEDIA, DATA, row["id"], names)
+            return base + ["-re", "-stream_loop", "-1", "-f", "concat",
+                           "-safe", "0", "-protocol_whitelist", "file", "-i", str(source),
+                           "-map", "0:v:0", "-map", "0:a?", "-c:v", "copy",
+                           "-c:a", "aac", "-b:a", "128k", "-f", "flv", target]
         if row["mode"] == "scene":
             return scene_command(connect, row["id"], row["file"], MEDIA, target, DATA / "scene_text")
         if row["mode"] == "test":
@@ -349,6 +361,8 @@ def overview():
     with connect() as db:
         channels = [dict(row) for row in db.execute("SELECT * FROM channels ORDER BY created, id")]
         media = [dict(row) for row in db.execute("SELECT * FROM media ORDER BY created DESC, id DESC")]
+        for channel in channels:
+            channel["playlist"] = playlist.files(db, channel["id"])
     for channel in channels:
         channel.update(controller.state(channel["id"]))
     try:
@@ -385,11 +399,37 @@ def create_channel(request: Request, body: ChannelNew):
             raise HTTPException(status_code=409, detail="شناسه کانال تکراری است.")
     return {"ok": True}
 
+playlist_validation = threading.BoundedSemaphore(1)
+
 @app.post("/api/channels/{channel}/configure")
 def configure(request: Request, channel: str, body: ChannelConfig):
     authorize(request, unsafe=True)
-    if body.mode not in ("test", "file"):
+    if body.mode not in ("test", "file", "playlist"):
         raise HTTPException(status_code=422, detail="نوع منبع معتبر نیست.")
+    if body.mode == "playlist":
+        if not playlist_validation.acquire(blocking=False):
+            raise HTTPException(status_code=429, detail="بررسی صف دیگری در حال انجام است.")
+        try:
+            with connect() as db:
+                if not db.execute("SELECT id FROM channels WHERE id=?", (channel,)).fetchone():
+                    raise HTTPException(status_code=404, detail="کانال پیدا نشد.")
+                stamps = playlist.validate(db, MEDIA, body.playlist)
+            # Recheck catalog/file identities under the write lock; keep the old
+            # publisher untouched until all validation and persistence succeed.
+            with controller.lock:
+                with connect() as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    if not db.execute("SELECT id FROM channels WHERE id=?", (channel,)).fetchone():
+                        raise HTTPException(status_code=404, detail="کانال پیدا نشد.")
+                    playlist.recheck(db, MEDIA, stamps)
+                    playlist.replace(db, channel, body.playlist)
+                    db.execute("UPDATE channels SET mode='playlist',file=NULL,desired=0 WHERE id=?", (channel,))
+                controller.stop(channel)
+            return {"ok": True}
+        except (ValueError, OSError) as error:
+            raise HTTPException(status_code=422, detail=str(error) if isinstance(error, ValueError) else "فایل صف پخش در دسترس نیست.")
+        finally:
+            playlist_validation.release()
     if body.mode == "file":
         with connect() as db:
             media = db.execute("SELECT file,kind FROM media WHERE file=?", (body.file,)).fetchone()
@@ -402,6 +442,8 @@ def configure(request: Request, channel: str, body: ChannelConfig):
         row = db.execute("SELECT desired FROM channels WHERE id=?", (channel,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="کانال پیدا نشد.")
+        if body.clear_playlist:
+            playlist.replace(db, channel, [])
         db.execute("UPDATE channels SET mode=?, file=?, desired=0 WHERE id=?",
                    (body.mode, body.file if body.mode == "file" else None, channel))
     controller.stop(channel)
@@ -440,10 +482,13 @@ def remove_channel(request: Request, channel: str):
         if not row:
             raise HTTPException(status_code=404)
         scene_library.remove_channel_library(db, channel)
+        playlist.replace(db, channel, [])
         db.execute("DELETE FROM channels WHERE id=?", (channel,))
     destination_manager.delete_channel(channel)
     remove_scene(connect, channel)
     controller.stop(channel)
+    if playlist.SAFE_CHANNEL.fullmatch(channel):
+        (DATA / f"playlist-{channel}.ffconcat").unlink(missing_ok=True)
     return {"ok": True}
 
 async def save_media_stream(original: str, chunks):
@@ -536,6 +581,8 @@ def delete_media(request: Request, media_id: int):
             raise HTTPException(status_code=404)
         if db.execute("SELECT count(*) FROM channels WHERE file=?", (row["file"],)).fetchone()[0] or is_scene_media_used(connect, row["file"]):
             raise HTTPException(status_code=409, detail="این فایل به یک کانال متصل است.")
+        if playlist.references(db, row["file"]):
+            raise HTTPException(status_code=409, detail="این فایل در صف پخش استفاده شده است.")
         if scene_library.references_media(db, row["file"]):
             raise HTTPException(status_code=409, detail="این فایل در کتابخانه صحنه استفاده شده است.")
         db.execute("DELETE FROM media WHERE id=?", (media_id,))

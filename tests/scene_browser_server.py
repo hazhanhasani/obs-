@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import subprocess
+import shutil
 
 root = tempfile.TemporaryDirectory(prefix="scene-browser-")
 os.environ.update(DATA_DIR=root.name + "/data", MEDIA_DIR=root.name + "/media",
@@ -28,4 +29,8 @@ app.init_scene_db(app.connect)
 with app.connect() as db:
     db.execute("INSERT INTO media(name,file,bytes,kind,created) VALUES('Logo','logo.png',100,'image',0)")
     db.execute("INSERT INTO media(name,file,bytes,kind,created) VALUES('Black','black.mp4',100,'video',0)")
+    for name in ("a"*32+".mp4", "b"*32+".mp4"):
+        shutil.copyfile(app.MEDIA/"black.mp4", app.MEDIA/name)
+        db.execute("INSERT INTO media(name,file,bytes,kind,created) VALUES(?,?,?,?,?)",
+                   (name[0].upper(),name,100,"video",0))
 uvicorn.run(app.app, host="127.0.0.1", port=int(sys.argv[1]), log_level="error")
