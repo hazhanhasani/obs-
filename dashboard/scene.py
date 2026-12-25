@@ -13,6 +13,7 @@ from pathlib import Path
 from output_profiles import validate_output_profile, resolve_output_profile
 from media_filters import COLOR_FIELDS, FLIP_FIELDS, color_value, CROP_FIELDS, rotation_value, crop_value, key_settings, MAX_KEY_PIXELS, MAX_KEY_SCENE_PIXELS
 from solid_sources import solid_source
+from music import normalize_music, validate_music, AUDIO_DEMUXERS
 from scene_geometry import canvas_size, CANVAS_PRESETS, layer_bounds
 from text_effects import (MAX_TEXT_LAYERS, COLOR, check_timing,
                           render_text_layer, effect_filters)
@@ -84,7 +85,10 @@ def init_scene_db(connect):
         for table, columns in (
             ("scene_settings", (("audio_base_enabled", "INTEGER NOT NULL DEFAULT 1"),
                                 ("audio_base_gain_db", "REAL NOT NULL DEFAULT 0"),
-                                ("output_profile", "TEXT NOT NULL DEFAULT 'server'"))),
+                                ("output_profile", "TEXT NOT NULL DEFAULT 'server'"),
+                                ("music_file", "TEXT"),
+                                ("music_enabled", "INTEGER NOT NULL DEFAULT 1"),
+                                ("music_gain_db", "REAL NOT NULL DEFAULT 0"))),
             ("scene_layers", (("audio_enabled", "INTEGER NOT NULL DEFAULT 0"),
                               ("audio_gain_db", "REAL NOT NULL DEFAULT 0"),
                               *((k, "INTEGER NOT NULL DEFAULT 100") for k in COLOR_FIELDS),
@@ -135,7 +139,7 @@ def scene_for(connect, channel):
             "FROM scene_text_layers WHERE channel_id=? ORDER BY layer_order", (channel,)
         )]
         preset_row = db.execute(
-            "SELECT canvas_preset,audio_base_enabled,audio_base_gain_db,output_profile FROM scene_settings WHERE channel_id=?", (channel,)
+            "SELECT canvas_preset,audio_base_enabled,audio_base_gain_db,output_profile,music_file,music_enabled,music_gain_db FROM scene_settings WHERE channel_id=?", (channel,)
         ).fetchone()
         preset = preset_row["canvas_preset"] if preset_row else "landscape"
         width, height = canvas_size(preset)
@@ -145,6 +149,9 @@ def scene_for(connect, channel):
                 "output_profile":preset_row["output_profile"] if preset_row else "server",
                 "audio_base_enabled":bool(preset_row["audio_base_enabled"]) if preset_row else True,
                 "audio_base_gain_db":preset_row["audio_base_gain_db"] if preset_row else 0,
+                "music":{"file":preset_row["music_file"] if preset_row else None,
+                         "enabled":bool(preset_row["music_enabled"]) if preset_row else True,
+                         "gain_db":preset_row["music_gain_db"] if preset_row else 0},
                 "layers":layers, "text_layers":text_layers, "desired":bool(row["desired"])}
 
 def validate_key_budget(layers, canvas_preset):
@@ -229,7 +236,7 @@ def validate_text_layers(items):
 
 
 def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_preset=None,
-               audio_base_enabled=None, audio_base_gain_db=None, output_profile=None):
+               audio_base_enabled=None, audio_base_gain_db=None, output_profile=None, music=None):
     media=validate_scene(connect,base_file,layers)
     validate_key_budget(layers,canvas_preset or scene_for(connect,channel)["canvas_preset"])
     if audio_base_gain_db is not None: audio_gain(audio_base_gain_db)
@@ -240,6 +247,9 @@ def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_pre
     if text_layers is not None:
         validate_text_layers(text_layers)
     with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if music is not None:
+            music=validate_music(db,music)
         row=db.execute("SELECT id FROM channels WHERE id=?", (channel,)).fetchone()
         if not row: raise LookupError("کانال پیدا نشد.")
         if text_layers is None:
@@ -289,12 +299,17 @@ def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_pre
                 db.execute("UPDATE scene_settings SET audio_base_enabled=? WHERE channel_id=?", (bool(audio_base_enabled),channel))
             if audio_base_gain_db is not None:
                 db.execute("UPDATE scene_settings SET audio_base_gain_db=? WHERE channel_id=?", (audio_gain(audio_base_gain_db),channel))
+        if music is not None:
+            db.execute("INSERT OR IGNORE INTO scene_settings(channel_id) VALUES(?)",(channel,))
+            db.execute("UPDATE scene_settings SET music_file=?,music_enabled=?,music_gain_db=? WHERE channel_id=?",
+                       (music["file"],music["enabled"],music["gain_db"],channel))
         db.execute("UPDATE channels SET mode='scene',file=? WHERE id=?", (base_file,channel))
     return media
 
 def is_scene_media_used(connect, filename):
     with connect() as db:
-        return bool(db.execute("SELECT 1 FROM scene_layers WHERE media_file=? LIMIT 1",(filename,)).fetchone())
+        return bool(db.execute("SELECT 1 FROM scene_layers WHERE media_file=? LIMIT 1",(filename,)).fetchone() or
+                    db.execute("SELECT 1 FROM scene_settings WHERE music_file=? LIMIT 1",(filename,)).fetchone())
 
 def remove_scene(connect, channel):
     with connect() as db:
@@ -344,7 +359,7 @@ def scene_encoder_profile():
     return preset, threads, bitrate
 
 
-def preflight_scene(media_root, base_file, layers, text_layers, canvas_preset="landscape", output_profile="server"):
+def preflight_scene(media_root, base_file, layers, text_layers, canvas_preset="landscape", output_profile="server", music=None):
     """Catch missing files, unsupported fonts and invalid filter expressions BEFORE
     persisting the new layout or interrupting an active channel.
     """
@@ -354,6 +369,8 @@ def preflight_scene(media_root, base_file, layers, text_layers, canvas_preset="l
     validate_key_budget(layers,canvas_preset)
     if base_file:
         _media_file(media_root, base_file)
+    if music is not None and music["file"]:
+        _media_file(media_root,music["file"])
     for i, layer in enumerate(layers):
         item = layer.model_dump() if hasattr(layer, "model_dump") else vars(layer)
         if solid_source(item) is None:
@@ -468,6 +485,15 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
         graph.extend(effect_filters(layer, input_index, previous, overlay_index, width, height, fps))
         previous = f"v{overlay_index}"
     graph.append(f"[{previous}]format=yuv420p[vout]")
+    music=normalize_music(override["music"] if "music" in override else saved["music"])
+    if music["file"] and music["enabled"]:
+        with connect() as db:
+            validate_music(db,music)
+        path=_media_file(media_root,music["file"])
+        args += ["-re","-stream_loop","-1","-protocol_whitelist","file,pipe",
+                 "-format_whitelist",AUDIO_DEMUXERS,"-i",path]
+        audio_sources.append((next_input_index,audio_gain(music["gain_db"])))
+        next_input_index+=1
     # Keep one video encoder. Only explicitly enabled audio tracks are probed.
     # The second graph is after the first -map so snapshot generation omits audio.
     audio_args = []

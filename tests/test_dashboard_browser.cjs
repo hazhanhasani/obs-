@@ -101,6 +101,10 @@ test("audio mixer controls persist with the selected scene",async()=>{
  await page.locator("#scene-output-settings summary").click();
  await page.locator("#scene-output-profile").selectOption("balanced");
  await page.locator("#scene-audio summary").click({timeout:1500});
+ await page.locator("#scene-music-file").selectOption("tone.mp3");
+ await page.locator("#scene-music-gain").fill("-9");
+ await page.locator("#scene-music-gain").press("Tab");
+ assert.equal(await page.locator("#scene-media option[value='tone.mp3']").count(),0);
  await page.locator("#scene-audio-base-enabled").uncheck();
  await page.locator("#scene-audio-base-gain").fill("-10");
  await page.locator("#scene-audio-base-gain").press("Tab");
@@ -160,6 +164,7 @@ test("audio mixer controls persist with the selected scene",async()=>{
  const response=await saved;assert.equal(response.status(),200);
  const scene=(await response.json()).scene;
  assert.equal(scene.output_profile,"balanced");assert.equal(scene.audio_base_enabled,false);assert.equal(scene.audio_base_gain_db,-10);
+ assert.deepEqual(scene.music,{file:"tone.mp3",enabled:true,gain_db:-9});
  assert.equal(scene.layers[0].audio_enabled,true);assert.equal(scene.layers[0].audio_gain_db,-4);
  assert.equal(scene.layers[0].saturation,0);assert.equal(scene.layers[0].flip_h,true);
  assert.equal(scene.layers[0].rotation,90);assert.equal(scene.layers[0].crop_top,25);

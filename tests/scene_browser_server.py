@@ -24,11 +24,13 @@ app.destination_manager.start = lambda: None
 app.destination_manager.shutdown = lambda: None
 Image.new("RGB", (100, 100), (240, 20, 30)).save(app.MEDIA / "logo.png")
 subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=320x240:r=25", "-t", "0.2", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(app.MEDIA / "black.mp4")], check=True)
+subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=440:sample_rate=48000","-t","0.2","-c:a","libmp3lame",str(app.MEDIA/"tone.mp3")],check=True)
 app.init_db()
 app.init_scene_db(app.connect)
 with app.connect() as db:
     db.execute("INSERT INTO media(name,file,bytes,kind,created) VALUES('Logo','logo.png',100,'image',0)")
     db.execute("INSERT INTO media(name,file,bytes,kind,created) VALUES('Black','black.mp4',100,'video',0)")
+    db.execute("INSERT INTO media(name,file,bytes,duration,kind,created) VALUES('Tone','tone.mp3',100,0.2,'audio',0)")
     for name in ("a"*32+".mp4", "b"*32+".mp4"):
         shutil.copyfile(app.MEDIA/"black.mp4", app.MEDIA/name)
         db.execute("INSERT INTO media(name,file,bytes,kind,created) VALUES(?,?,?,?,?)",
