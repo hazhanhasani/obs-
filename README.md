@@ -6,7 +6,7 @@
 **کنترل حرفه‌ای پخش، تدوین صحنه و مدیریت رسانه از روی سرور شخصی شما**
 
 [![اعتبارسنجی خودکار](https://github.com/hazhanhasani/obs-/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/hazhanhasani/obs-/actions/workflows/validate.yml)
-![نسخهٔ آزمایشی](https://img.shields.io/badge/version-0.10.9--alpha-ff7130?style=flat-square)
+![نسخهٔ آزمایشی](https://img.shields.io/badge/version-0.10.10--alpha-ff7130?style=flat-square)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04%2B-E95420?style=flat-square&logo=ubuntu&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
 
@@ -26,7 +26,7 @@
 
 هدف پروژه پخش پایدار، کنترل دقیق و استفادهٔ بهینه از منابع سرور است؛ بدون وابستگی به سرویس پولی جدید.
 
-> **وضعیت نسخه:** ۰٫۱۰٫۳ آلفا، مناسب نصب و ارزیابی آزمایشی. آزمون‌های خودکار و شبکهٔ ایزوله جایگزین آزمون روی VPS واقعی نیستند. نسخهٔ پایدار یا ظرفیت مشخص برای تعداد بیننده تضمین نمی‌شود.
+> **وضعیت نسخه:** ۰٫۱۰٫۱۰ آلفا، مناسب نصب و ارزیابی آزمایشی. آزمون‌های خودکار و شبکهٔ ایزوله جایگزین آزمون روی VPS واقعی نیستند. نسخهٔ پایدار یا ظرفیت مشخص برای تعداد بیننده تضمین نمی‌شود.
 
 ## امکانات
 
@@ -238,6 +238,7 @@ sudo docker compose logs --tail=80 caddy
 | استقرار و نگهداری | [راهنمای VPS](docs/DEPLOYMENT.md) · [به‌روزرسانی خودکار](docs/AUTO_UPDATES.md) |
 | تدوین صحنه | [ترکیب صحنه](docs/SCENE_COMPOSER.md) · [بهینه‌سازی تصویر ثابت](docs/SCENE_STATIC_INPUTS.md) · [چرخش و برش](docs/SCENE_SOURCE_TRANSFORMS.md) · [افکت‌ها](docs/SCENE_MEDIA_FILTERS.md) · [پردهٔ سبز](docs/SCENE_CHROMA_KEY.md) |
 | تأخیر و چیدمان | [راهنمای استودیو و پایش تأخیر](docs/STUDIO_WORKBENCH_LATENCY.md) |
+| ورودی خصوصی فایل تلگرام | [راه‌اندازی ربات کتابخانه](docs/TELEGRAM_IMPORT.md) |
 | صدا و عملکرد | [میکسر صدا](docs/SCENE_AUDIO_MIXER.md) · [نمایشگر سطح صدا](docs/PROGRAM_AUDIO_METER.md) · [پروفایل خروجی](docs/SCENE_OUTPUT_PROFILES.md) |
 | پخش و زمان‌بندی | [صف رسانه](docs/MEDIA_PLAYLIST.md) · [زمان‌بندی](docs/BROADCAST_SCHEDULE.md) · [پخش چندمقصدی](docs/MULTISTREAM.md) |
 | ضبط و دسترسی | [ضبط](docs/RECORDINGS.md) · [بازپخش](docs/REPLAY_BUFFER.md) · [ورودی OBS](docs/LIVE_INGEST.md) · [بینندگان خصوصی](docs/PRIVATE_VIEWERS.md) |

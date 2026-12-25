@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.10-alpha — private Telegram media library imports
+- Optional owner-only Telegram Bot API worker, disabled by default, imports bounded media using the same local validators and persists idempotent receipts.
+- Approved document types remain opaque attachment-only downloads; no embedding, execution, extraction or playback. 20 MB per bot download, 200 retained bot files and 512 MiB aggregate.
+
 ## 0.10.9-alpha — independent audio source
 - Upload validated audio-only MP3/WAV/M4A/AAC/OGG/OPUS/FLAC files to the media library; add one looping music source with mute and gain to the scene mixer.
 - Preserve music in live scene settings, named drafts and undo/redo; prevent deleting referenced audio and keep it out of visual/video-only selectors. One existing AAC stream and video encoder; no extra broadcast process.

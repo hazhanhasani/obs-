@@ -202,13 +202,20 @@ test('pen input retains capture outside the frame and stable DOM during polling'
   try{
     const b=await h.page.locator('[data-resize-corner="se"]').boundingBox();const x=b.x+22,y=b.y+22;
     const cdp=await h.context.newCDPSession(h.page);
+    // Polling fixtures must use actual database IDs: adding another library
+    // item can shift row IDs and a fabricated ID may point at an opaque document.
+    const overview=await (await h.page.request.get(url+'/api/overview')).json();
+    const polledMedia=overview.media.filter(m=>['logo.png','black.mp4'].includes(m.file));
+    assert.equal(polledMedia.length,2);
+    assert.equal(polledMedia.find(m=>m.file==='logo.png').kind,'image');
+    assert.equal(polledMedia.find(m=>m.file==='black.mp4').kind,'video');
     await h.page.evaluate(()=>{window.originalLayer=document.querySelector('.scene-item');window.originalRoot=document.getElementById('scene-items');});
     await cdp.send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1,pointerType:'pen'});
     await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:x+100,y:y+60,button:'left',buttons:1,pointerType:'pen'});
-    await h.page.evaluate(()=>{
+    await h.page.evaluate(media=>{
       const root=document.getElementById('scene-items');for(let id=1;id<10;id++)if(root.hasPointerCapture(id))root.releasePointerCapture(id);
-      window.StreamCoreScene.sync({channels:[{id:'main',name:'Main'}],media:[{id:1,file:'logo.png',name:'Logo',kind:'image'},{id:2,file:'black.mp4',name:'Black',kind:'video'}]});
-    });
+      window.StreamCoreScene.sync({channels:[{id:'main',name:'Main'}],media});
+    },polledMedia);
     await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:x+160,y:y+90,button:'left',buttons:1,pointerType:'pen'});
     assert.equal(await h.page.evaluate(()=>window.originalLayer===document.querySelector('.scene-item')),true);
     await cdp.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:x+160,y:y+90,button:'left',buttons:0,clickCount:1,pointerType:'pen'});
