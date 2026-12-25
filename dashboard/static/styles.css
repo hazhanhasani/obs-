@@ -212,3 +212,17 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .program-meter{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px;min-width:0}.program-meter-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}.program-meter h3{margin:0;font-size:14px}.program-meter-heading span,.program-meter p{font-size:11px;color:#abb8ca}.program-meter-heading button[aria-pressed=true]{border-color:#2fd4b0;color:#a3f6e1}.program-meter-row{display:grid;grid-template-columns:78px minmax(0,1fr) 92px;align-items:center;gap:8px;margin:9px 0;font-size:11px}.program-meter-row meter{width:100%;height:13px;direction:ltr;accent-color:#34d7a4}.program-meter-row output{font-variant-numeric:tabular-nums;direction:ltr;text-align:left;white-space:nowrap}.program-meter p{line-height:1.75;margin:10px 0 0}.program-meter button:disabled{opacity:.5;cursor:not-allowed}@media(max-width:420px){.program-meter-row{grid-template-columns:65px minmax(0,1fr) 74px;gap:5px;font-size:10px}}
 
 .event-panel{margin-top:16px}.event-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.event-header h3{margin:4px 0}.event-table{width:100%;min-width:280px}.event-table td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums}.event-table td:last-child{overflow-wrap:anywhere}.event-panel #events-older{margin-top:12px}.event-panel button:disabled{opacity:.5;cursor:not-allowed}
+
+/* Login controls: one coherent, rounded focus indicator on the field wrapper. */
+.login-card .login-input{min-height:54px;border:1px solid #485b70;border-radius:12px;background:#101923;gap:12px;padding:0 12px;transition:border-color .15s,background .15s,outline-color .15s;outline:2px solid transparent;outline-offset:2px}
+.login-card .login-input:focus-within{border-color:#ff935a;outline:2px solid #ffbd97;outline-offset:2px;background:#15202e}
+.login-card .login-input input,.login-card .login-input input:focus-visible{min-width:0;flex:1;outline:none;border:0;border-radius:7px;background:transparent;color:#f1f5f9;font-size:16px;line-height:1.35;padding:15px 3px;text-align:left;direction:ltr;caret-color:#ffbd97}
+.login-card .login-input input::placeholder{color:#a7b6c8;opacity:1;text-align:right;direction:rtl}
+.login-card .login-input input:-webkit-autofill{-webkit-text-fill-color:#eff4f9;-webkit-box-shadow:0 0 0 1000px #101923 inset;border-radius:7px}
+.login-card .login-input i{color:#a7b6c8;flex:none}.login-card .login-input:focus-within i{color:#ffbd97}
+.login-card #login-submit{min-height:54px;border-radius:12px;background:#ff713d;border:1px solid #ff9a76;color:#21130e;font-size:15px;opacity:1;transform:none}
+.login-card #login-submit:hover:not(:disabled){background:#ff875a;color:#21130e}
+.login-card #login-submit:focus-visible{outline:2px solid #ffbd97;outline-offset:3px}
+.login-card #login-submit:disabled{background:#283848;border-color:#53677b;color:#e3edf6;opacity:1;cursor:wait;transition:none}
+@media (forced-colors:active){.login-card .login-input:focus-within{outline:2px solid Highlight;border-color:Highlight}.login-card #login-submit:focus-visible{outline:2px solid Highlight}}
+@media (prefers-reduced-motion:reduce){.login-card .login-input{transition:none}}

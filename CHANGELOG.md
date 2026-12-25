@@ -1,6 +1,7 @@
 # Changelog
 
-## 0.10.2-alpha — bounded local event history
+## 0.10.2-alpha — bounded local event history and login polish
+- Rounded focus treatment on the entire login field, readable primary and busy button states, mobile keyboard focus and autofill styling.
 - Authenticated operator/automated schedule event history in System, fixed codes only, no request data, credentials, IDs or addresses.
 - 512 rows / 14-day retention, sampled failed login; manual paginated reads, no new polling or daemon.
 - Best-effort logging with 250 ms SQLite lock guard, no broadcast interruption or compliance audit claim.

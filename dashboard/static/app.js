@@ -22,9 +22,18 @@ function showLogin(){resetEvents();clearIngestKey();clearViewerLink();clearTimeo
 async function bootstrap(){
   try{const s=await api("/session");if(!s.authenticated){showLogin();return;}state.csrf=s.csrf;$("app").hidden=false;$("login-page").hidden=true;await refresh(true);scheduleRefresh();}catch(e){showLogin();}
 }
-async function login(event){event.preventDefault();$("login-error").textContent="";$("login-submit").disabled=true;
-  try{const result=await api("/login",{method:"POST",body:JSON.stringify({username:$("username").value.trim(),password:$("password").value})});state.csrf=result.csrf;$("password").value="";await bootstrap();}
-  catch(e){$("login-error").textContent=e.message;}finally{$("login-submit").disabled=false;}
+async function login(event){
+  event.preventDefault();
+  const button=$("login-submit"),label=$("login-submit-label"),form=$("login-form");
+  if(button.disabled)return;
+  $("login-error").textContent="";
+  button.disabled=true;form.setAttribute("aria-busy","true");label.textContent="در حال ورود…";
+  try{
+    const result=await api("/login",{method:"POST",body:JSON.stringify({username:$("username").value.trim(),password:$("password").value})});
+    state.csrf=result.csrf;$("password").value="";
+    await bootstrap();
+  }catch(e){$("login-error").textContent=e.message;}
+  finally{button.disabled=false;form.setAttribute("aria-busy","false");label.textContent="ورود به داشبورد";}
 }
 function currentChannel(){return state.overview?.channels.find(c=>c.id===state.channel) || state.overview?.channels[0];}
 function renderSource(selected,media){

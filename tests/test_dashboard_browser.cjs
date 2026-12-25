@@ -764,3 +764,43 @@ test("mobile local audit history shows fixed events and never polls or exposes i
  assert.equal(await page.locator("#events-list tr").count(),0);
  assert.deepEqual(errors,[]);await context.close();
 });
+
+for(const width of [390,1100])test("login focus ring stays on rounded field, CTA remains readable "+width,async()=>{
+ const context=await browser.newContext({viewport:{width,height:820},isMobile:width<600,hasTouch:width<600});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.goto(url);await page.locator("#login-page").waitFor();
+ await page.locator("#username").focus();
+ const field=await page.locator("#username").evaluate(el=>{
+   const style=getComputedStyle(el),wrapper=getComputedStyle(el.parentElement);
+   return {inputOutline:style.outlineStyle,wrapperOutline:wrapper.outlineStyle,wrapperWidth:wrapper.outlineWidth,wrapperColor:wrapper.outlineColor,radius:wrapper.borderRadius};
+ });
+ assert.equal(field.inputOutline,"none");
+ assert.equal(field.wrapperOutline,"solid");assert.ok(parseFloat(field.wrapperWidth)>=2);assert.ok(parseFloat(field.radius)>=8);
+ await page.waitForFunction(()=>getComputedStyle(document.querySelector("#username").parentElement).outlineColor==="rgb(255, 189, 151)");
+ if(process.env.DASHBOARD_SCREENSHOT_DIR)await page.screenshot({path:process.env.DASHBOARD_SCREENSHOT_DIR+"/login-focus-"+width+".png"});
+ await page.keyboard.press("Tab");
+ assert.equal(await page.evaluate(()=>document.activeElement.id),"password");
+ assert.equal(await page.locator("#password").evaluate(el=>getComputedStyle(el.parentElement).outlineStyle),"solid");
+ function contrast(colors){
+   const f=color=>{const [r,g,b]=color.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});return .2126*r+.7152*g+.0722*b;};
+   const a=f(colors[0]),b=f(colors[1]);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+ }
+ const cta=page.locator("#login-submit");
+ const normal=await cta.evaluate(el=>[getComputedStyle(el).color,getComputedStyle(el).backgroundColor]);
+ assert.ok(contrast(normal)>=4.5,normal.join(" "));
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+ await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");
+ let release;let gate=new Promise(resolve=>release=resolve);
+ await page.route("**/api/login",async route=>{await gate;await route.continue();});
+ await cta.click();
+ await page.waitForFunction(()=>document.querySelector("#login-submit").disabled);
+ try{
+   assert.ok((await cta.textContent()).includes("در حال ورود"));
+   const disabled=await cta.evaluate(el=>[getComputedStyle(el).color,getComputedStyle(el).backgroundColor,getComputedStyle(el).opacity]);
+   assert.equal(disabled[2],"1");assert.ok(contrast(disabled)>=4.5,disabled.join(" "));
+ }finally{release();}
+ await page.locator("#server-status[data-state=online]").waitFor();
+ assert.deepEqual(errors,[]);await context.close();
+});
