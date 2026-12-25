@@ -1,6 +1,11 @@
 {$STREAM_DOMAIN} {
   encode zstd gzip
 
+  @internal path /internal /internal/*
+  handle @internal {
+    respond 403
+  }
+
   handle_path /live/* {
     reverse_proxy mediamtx:8888 {
       header_down Location ^/ /live/

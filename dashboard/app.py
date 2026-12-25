@@ -29,6 +29,7 @@ import scene_library
 import playlist
 import scheduler
 import recordings
+import ingest
 from PIL import Image, UnidentifiedImageError
 
 ROOT = Path(__file__).resolve().parent
@@ -38,6 +39,7 @@ USERNAME = os.getenv("ADMIN_USERNAME", "admin")
 PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 SECRET = os.getenv("SESSION_SECRET", "")
 MAX_MB = max(1, int(os.getenv("MAX_UPLOAD_MB", "1024")))
+INGEST_ENABLED = os.getenv('INGEST_ENABLED','false').lower() == 'true'
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
 SLUG = re.compile(r"^[a-z][a-z0-9_-]{2,39}$")
 VIDEO_EXT = {".mp4", ".mkv", ".mov"}
@@ -76,6 +78,7 @@ def init_db():
         )""")
         playlist.init(db)
         scheduler.init(db)
+        ingest.init(db)
         db.execute("INSERT OR IGNORE INTO channels(id,name,created) VALUES('main','کانال اصلی',?)", (int(time.time()),))
 
 class ChannelNew(BaseModel):
@@ -143,6 +146,11 @@ class Controller:
     def command(self, row):
         target = "rtmp://mediamtx:1935/" + row["id"]
         base = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "warning", "-y"]
+        if row["mode"] == "ingest":
+            with connect() as db:
+                if not ingest_manager.enabled or not ingest_manager.has_key(db,row["id"]):
+                    raise ValueError("ورودی زنده فعال نیست یا کلید ندارد.")
+            return ingest.relay_command(row["id"])
         if row["mode"] == "playlist":
             with connect() as db:
                 names = playlist.files(db, row["id"])
@@ -193,7 +201,18 @@ class Controller:
             with connect() as db:
                 scheduler.tick(db, int(time.time()))
                 rows = [dict(x) for x in db.execute("SELECT * FROM channels")]
-            enabled = {row["id"]: row for row in rows if row["desired"]}
+            ready_inputs = ingest_manager.reconcile()
+            for row in rows:
+                if row["mode"]=="ingest":
+                    channel=row["id"]
+                    if row["desired"] and not ingest_manager.available:
+                        self.errors[channel]="ورودی زنده یا سرویس کنترل رسانه در دسترس نیست."
+                    elif row["desired"] and channel in ingest_manager.unsupported:
+                        self.errors[channel]="ورودی باید تصویر H.264 و حداکثر یک صدای AAC داشته باشد."
+                    else:
+                        self.errors.pop(channel,None)
+            enabled = {row["id"]: row for row in rows if row["desired"]
+                       and (row["mode"] != "ingest" or row["id"] in ready_inputs)}
             for channel in list(self.processes):
                 if channel not in enabled:
                     self.stop(channel)
@@ -278,6 +297,7 @@ class Controller:
         for channel in list(self.processes):
             self.stop(channel)
 
+ingest_manager = ingest.Ingest(connect,INGEST_ENABLED)
 controller = Controller()
 recording_manager = recordings.Recorder(connect, DATA / "recordings", controller.state)
 destination_manager = DestinationSupervisor(connect, SECRET, controller.state, DATA)
@@ -376,6 +396,7 @@ def overview():
         for channel in channels:
             channel["playlist"] = playlist.files(db, channel["id"])
             channel["schedule"] = scheduler.get(db, channel["id"])
+            channel["ingest_key"] = ingest_manager.has_key(db,channel["id"])
     for channel in channels:
         channel.update(controller.state(channel["id"]))
     try:
@@ -389,9 +410,63 @@ def overview():
         "destinations": destination_manager.public_rows(),
         "recording": recording_manager.public(),
         "system": {"cpu": cpu, "ram": ram, "total_ram": round(psutil.virtual_memory().total / 1024**3, 1)},
-        "limits": {"max_upload_mb": MAX_MB, "max_image_mb": 12},
+        "limits": {"max_upload_mb": MAX_MB, "max_image_mb": 12, "ingest_enabled": ingest_manager.enabled},
         "time": int(time.time())
     }
+
+@app.post("/internal/mediamtx/auth", include_in_schema=False)
+async def media_auth(request: Request):
+    # This route is blocked at Caddy and only the MediaMTX container may call it.
+    if not ingest_manager.enabled or not request.client or not await asyncio.to_thread(ingest.trusted_callback,request.client.host):
+        return Response(status_code=403)
+    body=bytearray()
+    async for chunk in request.stream():
+        if len(body)+len(chunk)>8192:
+            return Response(status_code=403)
+        body.extend(chunk)
+    try:
+        allowed=await asyncio.to_thread(ingest_manager.authorize,json.loads(body))
+    except (ValueError,TypeError,sqlite3.Error):
+        allowed=False
+    return Response(status_code=200 if allowed else 403)
+
+
+@app.post("/api/channels/{channel}/ingest/key")
+def rotate_ingest_key(request: Request,channel: str):
+    authorize(request,unsafe=True)
+    with controller.lock:
+        try:
+            token=ingest_manager.rotate(channel)
+        except LookupError as error:
+            raise HTTPException(404,str(error))
+        except ValueError as error:
+            raise HTTPException(422,str(error))
+        # Existing contribution is revoked; keep desired state for reconnection.
+        with connect() as db:
+            row=db.execute("SELECT mode FROM channels WHERE id=?",(channel,)).fetchone()
+        if row and row["mode"]=="ingest":
+            controller.stop(channel)
+            controller.reconcile()
+    return {"stream_key":channel+"?token="+token}
+
+
+@app.delete("/api/channels/{channel}/ingest/key")
+def revoke_ingest_key(request: Request,channel: str):
+    authorize(request,unsafe=True)
+    with controller.lock:
+        with connect() as db:
+            row=db.execute("SELECT mode FROM channels WHERE id=?",(channel,)).fetchone()
+            if not row:
+                raise HTTPException(404,"کانال پیدا نشد.")
+            db.execute("DELETE FROM ingest_keys WHERE channel=?",(channel,))
+            if row["mode"]=="ingest":
+                scheduler.cancel(db,channel)
+                db.execute("UPDATE channels SET desired=0 WHERE id=?",(channel,))
+        if row["mode"]=="ingest":
+            controller.stop(channel)
+            controller.reconcile()
+    return {"ok":True}
+
 
 @app.get("/api/overview")
 def get_overview(request: Request):
@@ -418,7 +493,7 @@ playlist_validation = threading.BoundedSemaphore(1)
 @app.post("/api/channels/{channel}/configure")
 def configure(request: Request, channel: str, body: ChannelConfig):
     authorize(request, unsafe=True)
-    if body.mode not in ("test", "file", "playlist"):
+    if body.mode not in ("test", "file", "playlist", "ingest") or (body.mode=="ingest" and not ingest_manager.enabled):
         raise HTTPException(status_code=422, detail="نوع منبع معتبر نیست.")
     if body.mode == "playlist":
         if not playlist_validation.acquire(blocking=False):
@@ -438,6 +513,7 @@ def configure(request: Request, channel: str, body: ChannelConfig):
                     playlist.recheck(db, MEDIA, stamps)
                     playlist.replace(db, channel, body.playlist)
                     scheduler.cancel(db, channel)
+                    ingest.clear_session(db,channel)
                     db.execute("UPDATE channels SET mode='playlist',file=NULL,desired=0 WHERE id=?", (channel,))
                 controller.stop(channel)
             return {"ok": True}
@@ -461,6 +537,7 @@ def configure(request: Request, channel: str, body: ChannelConfig):
             if body.clear_playlist:
                 playlist.replace(db, channel, [])
             scheduler.cancel(db, channel)
+            ingest.clear_session(db,channel)
             db.execute("UPDATE channels SET mode=?, file=?, desired=0 WHERE id=?",
                        (body.mode, body.file if body.mode == "file" else None, channel))
         controller.stop(channel)
@@ -504,6 +581,7 @@ def cancel_schedule(request: Request, channel: str):
             scheduler.cancel(db,channel)
             active = saved and saved["status"] == "active"
             if active:
+                ingest.clear_session(db,channel)
                 db.execute("UPDATE channels SET desired=0 WHERE id=?", (channel,))
         if active:
             controller.stop(channel)
@@ -525,10 +603,12 @@ def control(request: Request, channel: str, operation: str):
                 except ValueError as error:
                     raise HTTPException(status_code=422, detail=str(error))
             scheduler.cancel(db,channel)
+            if operation=="stop": ingest.clear_session(db,channel)
             db.execute("UPDATE channels SET desired=? WHERE id=?",
                        (1 if operation == "start" else 0, channel))
         if operation == "stop":
             controller.stop(channel)
+            if row["mode"]=="ingest": controller.reconcile()
         else:
             controller.next_retry.pop(channel, None)
             controller.reconcile()
@@ -599,6 +679,7 @@ def remove_channel(request: Request, channel: str):
             scene_library.remove_channel_library(db, channel)
             playlist.replace(db, channel, [])
             scheduler.remove(db,channel)
+            db.execute("DELETE FROM ingest_keys WHERE channel=?", (channel,))
             db.execute("DELETE FROM channels WHERE id=?", (channel,))
         controller.stop(channel)
         if playlist.SAFE_CHANNEL.fullmatch(channel):

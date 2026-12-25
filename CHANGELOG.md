@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — secure OBS live contribution
+- Opt-in loopback RTMP ingress, channel-scoped hashed private keys and actual connection revocation.
+- Single compressed packet relay without video or audio re-encoding; existing HLS, destinations and recording path unchanged.
+- Private contribution path, internal-only auth/control, default deployment unchanged.
+- Actual pinned MediaMTX loopback smoke, unit and mobile-browser tests.
+
 ## Unreleased — private program recordings
 - Explicit start/stop and authenticated MKV download/delete with no re-encoding.
 - Per-recording and total limits, disk reserve, interrupted-state recovery.

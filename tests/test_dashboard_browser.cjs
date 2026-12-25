@@ -204,3 +204,36 @@ test("private recording workflow uses actual FFmpeg remux and authenticated down
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
  assert.deepEqual(errors,[]);await context.close();
 });
+
+test("live contribution key is one-time, private, revocable and responsive",async()=>{
+ const context=await browser.newContext({viewport:{width:390,height:900}});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ await page.locator("#source-select").selectOption("ingest");
+ const saved=page.waitForResponse(r=>r.url().endsWith("/configure")&&r.request().method()==="POST");
+ await page.locator("#save-source").click();assert.equal((await saved).status(),200);
+ await page.locator("#ingest-rotate").click();
+ await page.locator("#ingest-secret").waitFor({state:"visible"});
+ const key=await page.locator("#ingest-key").inputValue();
+ assert.match(key,/^main\?token=[A-Za-z0-9_-]{43}$/);
+ const overview=await page.evaluate(async()=>await(await fetch("/api/overview")).json());
+ assert.equal(overview.channels.find(c=>c.id==="main").ingest_key,true);
+ assert.equal(JSON.stringify(overview).includes(key),false);
+ await page.locator("#ingest-hide").click();assert.equal(await page.locator("#ingest-key").inputValue(),"");
+ page.once("dialog",dialog=>dialog.accept());await page.locator("#ingest-rotate").click();
+ await page.locator("#ingest-secret").waitFor({state:"visible"});
+ assert.notEqual(await page.locator("#ingest-key").inputValue(),key);
+ await page.reload();await page.locator("#server-status[data-state=online]").waitFor();
+ assert.equal(await page.locator("#ingest-key").inputValue(),"");
+ assert.equal(await page.locator("#ingest-revoke").isEnabled(),true);
+ page.once("dialog",dialog=>dialog.accept());
+ const revoked=page.waitForResponse(r=>r.url().endsWith("/ingest/key")&&r.request().method()==="DELETE");
+ await page.locator("#ingest-revoke").click();assert.equal((await revoked).status(),200);
+ await page.waitForFunction(()=>document.querySelector("#ingest-revoke").disabled);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+ assert.deepEqual(errors,[]);
+ await context.close();
+});

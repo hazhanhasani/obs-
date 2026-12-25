@@ -1,0 +1,21 @@
+# Same pinned media server as the default configuration.
+logLevel: warn
+rtsp: false
+rtmp: true
+hls: true
+hlsVariant: fmp4
+hlsAlwaysRemux: false
+webrtc: false
+srt: false
+moq: false
+api: true
+apiAddress: :9997
+metrics: false
+authMethod: http
+authHTTPAddress: http://dashboard:8000/internal/mediamtx/auth
+authHTTPExclude: []
+pathDefaults:
+  overridePublisher: false
+paths:
+  all_others:
+    source: publisher

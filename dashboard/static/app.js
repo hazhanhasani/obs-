@@ -16,7 +16,8 @@ async function api(path, opts={}){
   if(!res.ok)throw new Error(typeof data.detail==="string"?data.detail:"خطا در اجرای درخواست ("+res.status+")");
   return data;
 }
-function showLogin(){clearTimeout(state.timer);state.timer=null;state.csrf=null;state.sourceDraft=null;state.overview=null;$("app").hidden=true;$("login-page").hidden=false;stopPlayer();}
+function clearIngestKey(){clearTimeout(clearIngestKey.timer);$("ingest-key").value="";$("ingest-secret").hidden=true;}
+function showLogin(){clearIngestKey();clearTimeout(state.timer);state.timer=null;state.csrf=null;state.sourceDraft=null;state.overview=null;$("app").hidden=true;$("login-page").hidden=false;stopPlayer();}
 async function bootstrap(){
   try{const s=await api("/session");if(!s.authenticated){showLogin();return;}state.csrf=s.csrf;$("app").hidden=false;$("login-page").hidden=true;await refresh(true);scheduleRefresh();}catch(e){showLogin();}
 }
@@ -29,7 +30,15 @@ function renderSource(selected,media){
   const draft=state.sourceDraft?.channel===state.channel?state.sourceDraft:null;
   const mode=draft?.mode || selected?.mode || "test";
   const file=draft?draft.file:selected?.file;
+  const ingestEnabled=!!state.overview?.limits?.ingest_enabled;
+  $("ingest-option").hidden=!ingestEnabled && selected?.mode!=="ingest";
+  $("ingest-option").disabled=!ingestEnabled;
   $("source-select").value=mode;
+  $("ingest-editor").hidden=mode!=="ingest" || !ingestEnabled;
+  if($("ingest-editor").hidden)clearIngestKey();
+  $("ingest-status").textContent=selected?.ingest_key?(selected?.running?"ورودی در حال پخش":"کلید ثبت شده؛ در انتظار ارسال OBS"):"کلید خصوصی هنوز ساخته نشده است.";
+  $("ingest-revoke").disabled=!selected?.ingest_key;
+
   const options='<option value="">انتخاب فایل...</option>'+media.filter(m=>m.kind==="video").map(m=>'<option value="'+esc(m.file)+'">'+esc(m.name)+'</option>').join("");
   if($("media-select").innerHTML!==options)$("media-select").innerHTML=options;
   $("media-select").value=file||"";
@@ -107,7 +116,7 @@ function renderRecordingLibrary(data){
 }
 function render(){
   const data=state.overview, channels=data.channels, media=data.media;
-  if(!channels.some(c=>c.id===state.channel))state.channel=channels[0]?.id||"main";
+  if(!channels.some(c=>c.id===state.channel)){clearIngestKey();state.channel=channels[0]?.id||"main";}
   const selected=currentChannel();
   $("channel-select").innerHTML=channels.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");
   $("channel-select").value=state.channel;
@@ -117,7 +126,7 @@ function render(){
   $("preview-channel").textContent=selected?.name||"کانال اصلی";
   $("preview-title").textContent=selected?.name||"StreamCore";
   const active=!!selected?.running, desired=!!selected?.desired;
-  $("channel-status").innerHTML='<span class="dot '+(active?"green":"gray")+'"></span> '+(active?"در حال اجرا":desired?"در حال راه‌اندازی":"متوقف");
+  $("channel-status").innerHTML='<span class="dot '+(active?"green":"gray")+'"></span> '+(active?"در حال اجرا":desired?(selected?.mode==="ingest"?"در انتظار OBS":"در حال راه‌اندازی"):"متوقف");
   $("live-chip").textContent=active?"LIVE":"OFFLINE";$("live-chip").classList.toggle("live",active);
   $("start-channel").disabled=desired;$("stop-channel").disabled=!desired;
   $("stream-error").textContent=selected?.error||"";
@@ -342,7 +351,7 @@ function onVisibilityChange(){
   }
   if(state.csrf)refresh().catch(e=>console.error(e)).finally(scheduleRefresh);
 }
-function page(pageName){
+function page(pageName){clearIngestKey();
   if(pageName!=="dashboard" && state.playerKey!==null)stopPlayer();
   state.page=pageName;
   document.querySelectorAll("[data-view]").forEach(el=>el.hidden=el.dataset.view!==pageName);
@@ -362,10 +371,31 @@ function setup(){
   document.querySelectorAll("[data-page]").forEach(el=>el.addEventListener("click",()=>page(el.dataset.page)));
   document.querySelectorAll("[data-goto]").forEach(el=>el.addEventListener("click",()=>page(el.dataset.goto)));
   $("menu-toggle").addEventListener("click",()=>$("app").classList.toggle("menu-open"));
-  $("channel-select").addEventListener("change",(e)=>{state.channel=e.target.value;state.sourceDraft=null;render();});
+  $("channel-select").addEventListener("change",(e)=>{clearIngestKey();state.channel=e.target.value;state.sourceDraft=null;render();});
   $("source-select").addEventListener("change",()=>{
     state.sourceDraft=sourceDraft();
     renderSource(currentChannel(),state.overview?.media||[]);
+  });
+  $("ingest-rotate").addEventListener("click",async()=>{
+    const channel=state.channel;
+    if(currentChannel()?.ingest_key && !confirm("کلید قبلی نامعتبر و ورودی فعلی قطع می‌شود. کلید تازه بسازیم؟"))return;
+    clearIngestKey();$("ingest-rotate").disabled=true;
+    try{
+      const data=await api("/channels/"+channel+"/ingest/key",{method:"POST"});
+      await refresh(true);
+      if(state.channel===channel && state.page==="dashboard" && state.csrf && !$("ingest-editor").hidden){
+        $("ingest-key").value=data.stream_key;$("ingest-secret").hidden=false;
+        clearIngestKey.timer=setTimeout(clearIngestKey,120000);
+        toast("کلید جدید فقط برای دو دقیقه نمایش داده می‌شود.");
+      }
+    }catch(e){toast(e.message);}finally{$("ingest-rotate").disabled=false;}
+  });
+  $("ingest-copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("ingest-key").value);toast("کلید کپی شد؛ خصوصی نگه دارید.");}catch(_){$("ingest-key").select();}});
+  $("ingest-hide").addEventListener("click",clearIngestKey);
+  $("ingest-revoke").addEventListener("click",async()=>{
+    if(!confirm("کلید فعلی لغو و ورودی زنده متوقف شود؟"))return;
+    clearIngestKey();
+    if(await action("/channels/"+state.channel+"/ingest/key",{method:"DELETE"}))toast("کلید لغو شد.");
   });
   $("media-select").addEventListener("change",()=>{state.sourceDraft=sourceDraft();});
   $("playlist-add").addEventListener("click",()=>{
@@ -428,7 +458,7 @@ function setup(){
   $("copy-hls").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("hls-url").textContent);toast("لینک HLS کپی شد.");}catch(_){toast("کپی در این مرورگر مجاز نیست؛ لینک را دستی انتخاب کنید.");}});
   $("create-channel").addEventListener("click",openModal);document.querySelectorAll("[data-create]").forEach(el=>el.addEventListener("click",openModal));
   $("modal-close").addEventListener("click",closeModal);$("modal").addEventListener("click",e=>{if(e.target===$("modal"))closeModal();});
-  $("channel-form").addEventListener("submit",async(e)=>{e.preventDefault();const id=$("new-channel-id").value.trim(),name=$("new-channel-name").value.trim();const ok=await action("/channels",{method:"POST",body:json({id,name})});if(ok){state.channel=id;state.sourceDraft=null;closeModal();page("dashboard");await refresh(true);toast("کانال ساخته شد.");}});
+  $("channel-form").addEventListener("submit",async(e)=>{e.preventDefault();const id=$("new-channel-id").value.trim(),name=$("new-channel-name").value.trim();const ok=await action("/channels",{method:"POST",body:json({id,name})});if(ok){clearIngestKey();state.channel=id;state.sourceDraft=null;closeModal();page("dashboard");await refresh(true);toast("کانال ساخته شد.");}});
   $("destination-form").addEventListener("submit",async(e)=>{
     e.preventDefault();
     const body={channel_id:$("dest-channel").value,platform:$("dest-platform").value,label:$("dest-label").value.trim(),

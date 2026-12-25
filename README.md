@@ -62,9 +62,9 @@ Unlike a traditional desktop-based streaming setup, **StreamCore runs its media 
 | Per-channel local FFmpeg FPS / speed / CPU / memory monitoring | ✅ Implemented (alpha) |
 | HLS browser delivery via Caddy | ✅ Implemented |
 | Recover desired streams after container restart | ✅ Implemented |
-| Timed playlists and automatic scheduling | 🛠️ Planned |
+| Timed playlists and automatic scheduling | ✅ Implemented on main (one-shot schedule) |
 | RTMP/RTMPS outbound multistream to Telegram, Instagram, Aparat, YouTube, Twitch, custom | ✅ Implemented (alpha, keys required) |
-| External live input URL ingest | 🛠️ Planned |
+| Authenticated OBS RTMP contribution | ✅ Implemented; opt-in SSH tunnel, H.264/AAC copy relay (unreleased) |
 | Viewer analytics and advanced graphs | 🛠️ Planned |
 | Protected paid/private HLS | 🛠️ Planned |
 
@@ -105,6 +105,13 @@ See [broadcast scheduling](docs/BROADCAST_SCHEDULE.md).
 Record a running channel to MKV with a bounded stream-copy reader (no extra
 encoder), a private authenticated recording library, download and explicit
 deletion. See [recording controls and disk limits](docs/RECORDINGS.md).
+
+### Secure live contribution
+Use desktop OBS as an optional input via a channel-scoped private stream key
+and SSH tunnel, with no public RTMP listener by default. The existing program
+path is relayed with stream copy (no extra encoder). See
+[secure OBS contribution and operational limitations](docs/LIVE_INGEST.md).
+This capability is unreleased and not deployed to a VPS.
 
 ### Historical scene-editor fixes
 
@@ -528,8 +535,9 @@ For full configuration and safety notes, see the [deployment guide](docs/DEPLOYM
 ## 🗺️ Roadmap
 
 - [ ] Run full end-to-end Docker/VPS smoke tests and UI visual QA
-- [ ] 24/7 playlist scheduler with queue management
-- [ ] RTSP, RTMP and SRT ingest with authorized source management
+- [x] Persistent playlist and one-shot broadcast scheduling
+- [x] Authenticated, optional OBS RTMP contribution (unreleased)
+- [ ] RTSP/SRT and authorized additional source types
 - [x] RTMP/RTMPS multi-destination output management (alpha)
 - [ ] Per-destination encoding presets, reliability telemetry, and verified platform health
 - [ ] Private viewer links, signed URLs and access policies
