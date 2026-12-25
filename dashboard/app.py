@@ -30,6 +30,7 @@ import playlist
 import scheduler
 import recordings
 import ingest
+import viewer
 from PIL import Image, UnidentifiedImageError
 
 ROOT = Path(__file__).resolve().parent
@@ -79,6 +80,7 @@ def init_db():
         playlist.init(db)
         scheduler.init(db)
         ingest.init(db)
+        viewer.init(db)
         db.execute("INSERT OR IGNORE INTO channels(id,name,created) VALUES('main','کانال اصلی',?)", (int(time.time()),))
 
 class ChannelNew(BaseModel):
@@ -297,6 +299,8 @@ class Controller:
         for channel in list(self.processes):
             self.stop(channel)
 
+viewer_manager = viewer.Viewer(connect,SECRET)
+viewer_peer = viewer.ProxyPeer()
 ingest_manager = ingest.Ingest(connect,INGEST_ENABLED)
 controller = Controller()
 recording_manager = recordings.Recorder(connect, DATA / "recordings", controller.state)
@@ -307,6 +311,7 @@ login_lock = threading.Lock()
 @asynccontextmanager
 async def lifespan(app):
     init_db()
+    viewer_manager.refresh()
     init_scene_db(connect)
     scene_library.init_scene_library(connect)
     init_table(connect)
@@ -397,6 +402,8 @@ def overview():
             channel["playlist"] = playlist.files(db, channel["id"])
             channel["schedule"] = scheduler.get(db, channel["id"])
             channel["ingest_key"] = ingest_manager.has_key(db,channel["id"])
+            channel["viewer"] = viewer_manager.info(channel["id"])
+            channel["viewer"]["requests_60s"] = viewer_manager.metrics(channel["id"])
     for channel in channels:
         channel.update(controller.state(channel["id"]))
     try:
@@ -413,6 +420,82 @@ def overview():
         "limits": {"max_upload_mb": MAX_MB, "max_image_mb": 12, "ingest_enabled": ingest_manager.enabled},
         "time": int(time.time())
     }
+
+@app.get("/internal/viewer/auth", include_in_schema=False)
+async def viewer_auth(request: Request):
+    peer=request.client.host if request.client else ""
+    trusted=viewer_peer.cached(peer)
+    if trusted is None:
+        trusted=await asyncio.to_thread(viewer_peer.resolve,peer)
+    if not trusted: return Response(status_code=403)
+    uri=request.headers.get("x-forwarded-uri","")
+    parsed=viewer.target(uri)
+    if not parsed: return Response(status_code=403)
+    allowed=viewer_manager.allow(uri,request.headers.get("x-forwarded-method",""),
+        request.session.get("authenticated") is True,request.cookies.get(viewer.cookie_name(parsed[0])))
+    return Response(status_code=204 if allowed else 403)
+
+
+class ViewerPolicy(BaseModel):
+    private: bool = Field(strict=True)
+
+
+class ViewerInvite(BaseModel):
+    duration: int = Field(strict=True,ge=viewer.MIN_DURATION,le=viewer.MAX_DURATION)
+
+
+@app.put("/api/channels/{channel}/viewer")
+def change_viewer_policy(request: Request,channel: str,body: ViewerPolicy):
+    authorize(request,unsafe=True)
+    try: viewer_manager.set_private(channel,body.private)
+    except LookupError as error: raise HTTPException(404,str(error))
+    return {"ok":True}
+
+
+@app.post("/api/channels/{channel}/viewer/invite",status_code=201)
+def create_viewer_invite(request: Request,channel: str,body: ViewerInvite):
+    authorize(request,unsafe=True)
+    try: return viewer_manager.invite(channel,body.duration)
+    except ValueError as error: raise HTTPException(422,str(error))
+
+
+@app.delete("/api/channels/{channel}/viewer/invite/{ident}")
+def revoke_viewer_invite(request: Request,channel: str,ident: str):
+    authorize(request,unsafe=True)
+    try: viewer_manager.revoke(channel,ident)
+    except LookupError as error: raise HTTPException(404,str(error))
+    return {"ok":True}
+
+
+@app.get("/watch/{channel}",include_in_schema=False)
+def watch(channel: str):
+    if not SLUG.fullmatch(channel) or channel not in viewer_manager.snapshot:
+        raise HTTPException(404)
+    return FileResponse(ROOT/"static"/"watch.html")
+
+
+@app.post("/api/viewer/{channel}/admit")
+async def viewer_admit(request: Request,channel: str):
+    # Bearer invitation capability, not an administrative session. No CORS
+    # or form POST; the browser sends JSON after removing the URL fragment.
+    if not SLUG.fullmatch(channel) or request.headers.get("content-type","").split(";")[0]!="application/json":
+        return Response(status_code=403)
+    body=bytearray()
+    async for chunk in request.stream():
+        if len(body)+len(chunk)>2048: return Response(status_code=403)
+        body.extend(chunk)
+    try:
+        data=json.loads(body)
+        token=data.get("token") if isinstance(data,dict) else None
+        cookie=viewer_manager.admit(channel,token)
+    except (ValueError,TypeError,PermissionError):
+        return JSONResponse({"detail":"دعوت معتبر نیست یا منقضی شده است."},status_code=403)
+    response=JSONResponse({"ok":True})
+    response.set_cookie(viewer.cookie_name(channel),cookie,
+        max_age=max(0,int(cookie.split(".")[1])-int(time.time())),httponly=True,
+        secure=COOKIE_SECURE,samesite="strict",path="/live/"+channel)
+    return response
+
 
 @app.post("/internal/mediamtx/auth", include_in_schema=False)
 async def media_auth(request: Request):
@@ -486,6 +569,7 @@ def create_channel(request: Request, body: ChannelNew):
                        (body.id, body.name, int(time.time())))
         except sqlite3.IntegrityError:
             raise HTTPException(status_code=409, detail="شناسه کانال تکراری است.")
+    viewer_manager.refresh()
     return {"ok": True}
 
 playlist_validation = threading.BoundedSemaphore(1)
@@ -680,12 +764,14 @@ def remove_channel(request: Request, channel: str):
             playlist.replace(db, channel, [])
             scheduler.remove(db,channel)
             db.execute("DELETE FROM ingest_keys WHERE channel=?", (channel,))
+            viewer.remove(db,channel)
             db.execute("DELETE FROM channels WHERE id=?", (channel,))
         controller.stop(channel)
         if playlist.SAFE_CHANNEL.fullmatch(channel):
             (DATA / f"playlist-{channel}.ffconcat").unlink(missing_ok=True)
     # Destination manager reads controller state under its own lock; do not
     # acquire its lock while holding the controller lock.
+    viewer_manager.refresh()
     destination_manager.delete_channel(channel)
     remove_scene(connect, channel)
     return {"ok": True}

@@ -35,6 +35,18 @@ class DashboardIntegrationTest(unittest.TestCase):
             self.assertFalse(client.get("/api/overview").json()["limits"]["ingest_enabled"])
             self.assertEqual(client.post("/api/channels/main/ingest/key",headers=headers).status_code,422)
             self.assertEqual(client.post("/internal/mediamtx/auth",json={}).status_code,403)
+            self.assertEqual(client.put("/api/channels/main/viewer",json={"private":True}).status_code,403)
+            self.assertEqual(client.put("/api/channels/main/viewer",headers=headers,json={"private":True}).status_code,200)
+            result=client.post("/api/channels/main/viewer/invite",headers=headers,json={"duration":3600})
+            self.assertEqual(result.status_code,201)
+            invitation=result.json()
+            self.assertNotIn(invitation["token"],str(client.get("/api/overview").json()))
+            self.assertEqual(client.post("/api/viewer/main/admit",json={"token":"bad"}).status_code,403)
+            admitted=client.post("/api/viewer/main/admit",json={"token":invitation["token"]})
+            self.assertEqual(admitted.status_code,200)
+            self.assertIn("HttpOnly",admitted.headers["set-cookie"])
+            self.assertEqual(client.delete("/api/channels/main/viewer/invite/"+invitation["id"],headers=headers).status_code,200)
+            self.assertEqual(client.put("/api/channels/main/viewer",headers=headers,json={"private":False}).status_code,200)
 
             self.assertEqual(
                 client.post("/api/channels", json={"id": "music", "name": "Music"}).status_code, 403

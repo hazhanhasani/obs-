@@ -1,0 +1,12 @@
+:root{color-scheme:dark;font-family:Tahoma,Arial,sans-serif;background:#101726;color:#f0f3f9}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;
+background:radial-gradient(ellipse at 75% 10%,#283851 0,transparent 58%),#101726}
+main{width:min(100%,480px);padding:36px;border-radius:26px;background:#192335;border:1px solid #35445a;box-shadow:0 24px 70px #080d1660}
+header{display:flex;align-items:center;gap:12px;margin-bottom:38px;direction:ltr;justify-content:flex-end;color:#f7f9ff}
+.mark{color:#ff735b;font-size:26px}.eyebrow{color:#ff947f;font-size:13px;font-weight:bold}
+h1{font-size:clamp(23px,5vw,32px);line-height:1.55;margin:12px 0}
+p,footer{font-size:14px;line-height:1.9;color:#b9c9de}label{display:block;font-size:14px;margin:26px 0 10px}
+input,button{width:100%;font:inherit;border-radius:12px;padding:14px;border:1px solid #546480}
+input{background:#101726;color:white}button{margin-top:14px;background:#ff735b;color:#161d2a;font-weight:bold;border:0;cursor:pointer}
+button:disabled{opacity:.55}button:focus-visible,input:focus-visible{outline:2px solid #9de7ef;outline-offset:3px}
+#watch-status{color:#ffaf9f;min-height:26px}footer{border-top:1px solid #35445a;padding-top:18px}

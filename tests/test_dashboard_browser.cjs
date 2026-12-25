@@ -237,3 +237,36 @@ test("live contribution key is one-time, private, revocable and responsive",asyn
  assert.deepEqual(errors,[]);
  await context.close();
 });
+
+test("private HLS invitation management and separate viewer admission",async()=>{
+ const context=await browser.newContext({viewport:{width:390,height:900}});
+ const page=await context.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://**/*",route=>route.fulfill({status:200,body:""}));
+ await page.goto(url);await page.locator("#username").fill("browseradmin");
+ await page.locator("#password").fill("browser-test-password");await page.locator("#login-submit").click();
+ await page.locator("#server-status[data-state=online]").waitFor();
+ await page.locator("#viewer-editor summary").click();
+ page.once("dialog",dialog=>dialog.accept());await page.locator("#viewer-toggle").click();
+ await page.locator("#viewer-private").waitFor({state:"visible"});
+ await page.locator("#viewer-invite").click();await page.locator("#viewer-secret").waitFor({state:"visible"});
+ const link=await page.locator("#viewer-link").inputValue();assert.match(link,/\/watch\/main#[A-Za-z0-9_-]{43}$/);
+ const overview=await page.evaluate(async()=>await(await fetch("/api/overview")).json());
+ assert.ok(overview.channels.find(c=>c.id==="main").viewer.private);assert.ok(!JSON.stringify(overview).includes(link.split("#")[1]));
+ const guest=await browser.newContext({viewport:{width:390,height:900}});
+ const watch=await guest.newPage();await watch.route("**/live/main/",route=>route.fulfill({body:"viewer player"}));
+ await watch.goto(link);await watch.locator("#watch-token").waitFor();
+ assert.equal(new URL(watch.url()).hash,"");
+ assert.equal(await watch.locator("#watch-token").inputValue(),link.split("#")[1]);
+ const admitted=watch.waitForResponse(r=>r.url().endsWith("/api/viewer/main/admit"));
+ await watch.locator("#watch-submit").click();assert.equal((await admitted).status(),200);
+ await watch.waitForURL("**/live/main/");
+ assert.ok((await guest.cookies()).some(c=>c.name==="sc_view_main"&&c.httpOnly&&c.path==="/live/main"));
+ await page.locator("#viewer-hide").click();assert.equal(await page.locator("#viewer-link").inputValue(),"");
+ page.once("dialog",dialog=>dialog.accept());await page.locator("[data-revoke-invite]").click();
+ await page.waitForFunction(()=>!document.querySelector("[data-revoke-invite]"));
+ page.once("dialog",dialog=>dialog.accept());await page.locator("#viewer-toggle").click();
+ await page.locator("#viewer-private").waitFor({state:"hidden"});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+ assert.deepEqual(errors,[]);
+ await guest.close();await context.close();
+});

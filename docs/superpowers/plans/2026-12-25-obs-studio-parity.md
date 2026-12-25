@@ -12,7 +12,7 @@
 | Filters/transitions | limited motion effects | color/opacity/keying; validated cut/fade; no false claim of zero interruption |
 | Output | RTMP/RTMPS fanout, HLS viewer, private bounded stream-copy recording, RTMP contribution relay | replay buffer, stream presets, health, SRT if justified; no redundant transcodes |
 | Studio control | responsive editor, frame preview | scene collections, hotkeys, preview/program, authenticated remote control |
-| Stats/administration | process metrics and single admin | privacy-preserving metrics, bounded events, roles, protected HLS, backups |
+| Stats/administration | process metrics, single admin, revocable private HLS invitations and rolling request counts | bounded events, roles, backups, further privacy-preserving measurements |
 | Desktop-only | no client OS/GPU/card access | remote capture with consent via a suitable client; platform devices/virtual camera/VST/native hardware encoders explicitly hardware-dependent |
 
 No paid services or new persistent encoder for the scene library. No release or live VPS change before quality gates. Preserve existing data, use additive migrations, no direct OBS source copied; review upstream licenses before any reuse. Unsupported desktop hardware features must not appear as operational.
@@ -24,4 +24,4 @@ No paid services or new persistent encoder for the scene library. No release or 
 - [x] Record CI and limitations; integrated after successful CI.
  
 ## Subsequent phases
-Audio mixer, playlist, one-shot scheduling and manual recording and optional authenticated RTMP contribution implemented; continue with safe encoder/output profiles and privacy controls; then transitions, additional source/filter/transform parity and operational analytics. Benchmark each under identical controlled workloads; do not claim hardware parity without testing.
+Audio mixer, playlist, one-shot scheduling and manual recording and optional authenticated RTMP contribution, private HLS and rolling request statistics implemented; continue with safe encoder/output profiles and additional privacy controls; then transitions, additional source/filter/transform parity and operational analytics. Benchmark each under identical controlled workloads; do not claim hardware parity without testing.

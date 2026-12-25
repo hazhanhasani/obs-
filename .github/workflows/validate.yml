@@ -22,6 +22,7 @@ jobs:
           python3 -m py_compile scripts/release-check.py
           bash tests/test_installer.sh
           node --check dashboard/static/app.js
+          node --check dashboard/static/watch.js
           node --check dashboard/static/scene-editor.js
           node --test tests/test_scene_editor.cjs tests/test_scene_transform.cjs
           node --test tests/test_telemetry_ui.cjs tests/test_player_recovery.cjs tests/test_dashboard_refresh.cjs
@@ -84,4 +85,7 @@ jobs:
           compose=(docker compose --project-name streamcore-ingest-ci -f compose.yaml -f compose.ingest.yaml -f /tmp/streamcore-ingest-ci.yaml)
           trap '"${compose[@]}" down -v --remove-orphans' EXIT
           "${compose[@]}" up -d --build mediamtx dashboard caddy
-          python tests/ingest_compose_smoke.py
+          python tests/ingest_compose_smoke.py --persist-private
+          base=(docker compose --project-name streamcore-ingest-ci -f compose.yaml -f /tmp/streamcore-ingest-ci.yaml)
+          "${base[@]}" up -d --force-recreate mediamtx dashboard caddy
+          python tests/ingest_compose_smoke.py --base-check

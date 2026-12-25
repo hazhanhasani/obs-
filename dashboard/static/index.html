@@ -150,6 +150,29 @@
             <div class="control-header"><span>خروجی پخش</span><span class="caption-mini">HLS</span></div>
             <div class="output-line"><span class="dot green"></span><span>پخش روی وب‌سایت</span><b>HTTPS</b></div>
             <div class="link-box"><code id="hls-url">/live/main/index.m3u8</code><button id="copy-hls" aria-label="کپی لینک پخش"><i class="bi bi-copy"></i></button></div>
+            <details id="viewer-editor" class="schedule-editor">
+              <summary>دسترسی بینندگان و آمار پخش</summary>
+              <p id="viewer-policy" class="caption-mini" role="status">پخش عمومی</p>
+              <button id="viewer-toggle" class="outline" type="button">فعال‌کردن پخش خصوصی</button>
+              <div id="viewer-private" hidden>
+                <label class="field-label" for="viewer-duration">اعتبار دعوت</label>
+                <select id="viewer-duration" class="field"><option value="3600">یک ساعت</option><option value="86400">یک روز</option><option value="604800">هفت روز</option></select>
+                <button id="viewer-invite" class="mini-action" type="button">+ ساخت لینک دعوت</button>
+                <div id="viewer-secret" hidden>
+                  <label class="field-label" for="viewer-link">لینک خصوصی (فقط این بار)</label>
+                  <input id="viewer-link" class="field" readonly dir="ltr" spellcheck="false" autocomplete="off">
+                  <button id="viewer-copy" class="mini-action" type="button">کپی دعوت</button>
+                  <button id="viewer-hide" class="mini-action" type="button">پنهان کردن</button>
+                </div>
+                <div id="viewer-invites"></div>
+              </div>
+              <div class="stats-grid viewer-stats">
+                <div class="stat"><strong id="viewer-requests">۰</strong><span>درخواست مجاز</span></div>
+                <div class="stat"><strong id="viewer-segments">۰</strong><span>درخواست قطعه</span></div>
+                <div class="stat"><strong id="viewer-denied">۰</strong><span>ردشده</span></div>
+              </div>
+              <p class="caption-mini">۶۰ ثانیهٔ اخیر؛ شمار درخواست‌ها، نه تعداد افراد یا پخش موفق. بدون ثبت IP.</p>
+            </details>
             <p id="stream-error" class="stream-error"></p>
           </div>
         </div>
