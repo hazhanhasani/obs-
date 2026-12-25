@@ -923,6 +923,7 @@ class SceneTextInput(BaseModel):
 
 
 class SceneInput(BaseModel):
+    output_profile: str | None = Field(default=None, pattern=r"^(server|balanced|economy)$")
     audio_base_enabled: bool | None = None
     audio_base_gain_db: float | None = Field(default=None, ge=-60, le=12, allow_inf_nan=False)
     base_file: str | None = None
@@ -934,6 +935,7 @@ class SceneInput(BaseModel):
 
 
 class LibrarySceneInput(SceneInput):
+    output_profile: str = Field(default="server", pattern=r"^(server|balanced|economy)$")
     audio_base_enabled: bool = True
     audio_base_gain_db: float = Field(default=0, ge=-60, le=12, allow_inf_nan=False)
     canvas_preset: str = Field(pattern=r"^(landscape|landscape_fullhd|portrait|portrait_fullhd)$")
@@ -1005,9 +1007,10 @@ def update_scene(request: Request, channel: str, body: SceneInput):
         # Validate external files, fonts, timing and FFmpeg filter generation
         # before saving the scene or stopping the currently running publisher.
         preset = body.canvas_preset or saved["canvas_preset"]
-        preflight_scene(MEDIA, body.base_file, body.layers, body.text_layers, preset)
+        preflight_scene(MEDIA, body.base_file, body.layers, body.text_layers, preset,
+                        body.output_profile or saved["output_profile"])
         save_scene(connect, channel, body.base_file, body.layers, body.text_layers,
-                   body.canvas_preset, body.audio_base_enabled, body.audio_base_gain_db)
+                   body.canvas_preset, body.audio_base_enabled, body.audio_base_gain_db, body.output_profile)
     except LookupError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     except ValueError as error:
@@ -1049,6 +1052,7 @@ def render_scene_snapshot(channel: str, body: SceneInput):
             Path(temp) / "rendered_text",
             scene_override={"media": media_layers, "text_layers": text_layers,
                              "canvas_preset": body.canvas_preset or saved["canvas_preset"],
+                             "output_profile": body.output_profile or saved["output_profile"],
                              "audio_base_enabled": False}
         )
         snapshot = scene_snapshot_command(command)
@@ -1082,7 +1086,8 @@ async def preview_unpublished_scene(request: Request, channel: str, body: SceneI
             texts = [SceneTextInput(**item) for item in saved["text_layers"]]
         validate_text_layers(texts)
         preflight_scene(MEDIA, body.base_file, body.layers, texts,
-                        body.canvas_preset or saved["canvas_preset"])
+                        body.canvas_preset or saved["canvas_preset"],
+                        body.output_profile or saved["output_profile"])
     except LookupError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     except (ValueError, OSError) as error:

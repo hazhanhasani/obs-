@@ -246,6 +246,18 @@
             <button id="scene-open-media" class="outline" style="width:auto;margin:0" type="button"><i class="bi bi-cloud-upload"></i> آپلود رسانه</button>
             <button id="scene-save" class="primary" type="button" disabled><i class="bi bi-save"></i> ذخیره و اعمال صحنه</button>
           </div>
+          <details id="scene-output-settings" class="scene-library">
+            <summary><i class="bi bi-speedometer2"></i> کیفیت و مصرف منابع خروجی</summary>
+            <div class="scene-library-body">
+              <label class="field-label" for="scene-output-profile">پروفایل انکود صحنه</label>
+              <select id="scene-output-profile" class="field">
+                <option value="server">استاندارد سرور — ۲۵ فریم بر ثانیه</option>
+                <option value="balanced">متعادل — ۲۰ فریم، حداکثر هدف ۲۰۰۰ kbps</option>
+                <option value="economy">کم‌مصرف — ۱۵ فریم، حداکثر هدف ۱۲۰۰ kbps</option>
+              </select>
+              <p class="scene-notice">سقف بیت‌ریت سرور همیشه رعایت می‌شود. کاهش نرخ فریم باعث کاهش روانی حرکت و کاهش بار پردازش صحنه می‌شود. اندازه تصویر از قالب خروجی انتخابی گرفته می‌شود؛ صدا بدون تغییر است. برای اعمال، صحنه را ذخیره کنید.</p>
+            </div>
+          </details>
           <details id="scene-audio" class="scene-library">
             <summary><i class="bi bi-sliders"></i> میکسر صدا <span class="caption-mini">Audio mixer</span></summary>
             <div class="scene-library-body">

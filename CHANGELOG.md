@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — scene output profiles
+- Per-scene server, balanced and economy presets with compatible composition frame rate, bitrate caps, and two-second keyframes.
+- Additive persistence, undo and named scenes; no additional encoder.
+- Real FFmpeg/ffprobe frame count verification and optional CPU comparison.
+
 ## Unreleased — media source filters
 - Per-layer brightness, contrast, saturation and horizontal/vertical flip with reset, undo and named scene persistence.
 - Bounded RGB corrections at scaled layer size, preserve alpha and skip neutral filters; still one encoder.

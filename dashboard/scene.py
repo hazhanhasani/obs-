@@ -10,6 +10,7 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from output_profiles import validate_output_profile, resolve_output_profile
 from media_filters import COLOR_FIELDS, FLIP_FIELDS, color_value
 from scene_geometry import canvas_size, CANVAS_PRESETS, layer_bounds
 from text_effects import (MAX_TEXT_LAYERS, COLOR, check_timing,
@@ -81,7 +82,8 @@ def init_scene_db(connect):
         # Preserve existing audio behavior: base audible, overlays muted.
         for table, columns in (
             ("scene_settings", (("audio_base_enabled", "INTEGER NOT NULL DEFAULT 1"),
-                                ("audio_base_gain_db", "REAL NOT NULL DEFAULT 0"))),
+                                ("audio_base_gain_db", "REAL NOT NULL DEFAULT 0"),
+                                ("output_profile", "TEXT NOT NULL DEFAULT 'server'"))),
             ("scene_layers", (("audio_enabled", "INTEGER NOT NULL DEFAULT 0"),
                               ("audio_gain_db", "REAL NOT NULL DEFAULT 0"),
                               *((k, "INTEGER NOT NULL DEFAULT 100") for k in COLOR_FIELDS),
@@ -126,13 +128,14 @@ def scene_for(connect, channel):
             "FROM scene_text_layers WHERE channel_id=? ORDER BY layer_order", (channel,)
         )]
         preset_row = db.execute(
-            "SELECT canvas_preset,audio_base_enabled,audio_base_gain_db FROM scene_settings WHERE channel_id=?", (channel,)
+            "SELECT canvas_preset,audio_base_enabled,audio_base_gain_db,output_profile FROM scene_settings WHERE channel_id=?", (channel,)
         ).fetchone()
         preset = preset_row["canvas_preset"] if preset_row else "landscape"
         width, height = canvas_size(preset)
         return {"channel":channel, "mode":row["mode"],
                 "canvas_preset":preset, "canvas_width":width, "canvas_height":height,
                 "base_file":row["file"] if row["mode"]=="scene" else None,
+                "output_profile":preset_row["output_profile"] if preset_row else "server",
                 "audio_base_enabled":bool(preset_row["audio_base_enabled"]) if preset_row else True,
                 "audio_base_gain_db":preset_row["audio_base_gain_db"] if preset_row else 0,
                 "layers":layers, "text_layers":text_layers, "desired":bool(row["desired"])}
@@ -196,9 +199,10 @@ def validate_text_layers(items):
 
 
 def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_preset=None,
-               audio_base_enabled=None, audio_base_gain_db=None):
+               audio_base_enabled=None, audio_base_gain_db=None, output_profile=None):
     media=validate_scene(connect,base_file,layers)
     if audio_base_gain_db is not None: audio_gain(audio_base_gain_db)
+    if output_profile is not None: validate_output_profile(output_profile)
     _validate_stack_ids(layers, text_layers)
     if canvas_preset is not None:
         canvas_size(canvas_preset)
@@ -242,8 +246,10 @@ def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_pre
                           VALUES(?,?)
                           ON CONFLICT(channel_id) DO UPDATE SET canvas_preset=excluded.canvas_preset""",
                        (channel, canvas_preset))
-        if audio_base_enabled is not None or audio_base_gain_db is not None:
+        if audio_base_enabled is not None or audio_base_gain_db is not None or output_profile is not None:
             db.execute("INSERT OR IGNORE INTO scene_settings(channel_id) VALUES(?)", (channel,))
+            if output_profile is not None:
+                db.execute("UPDATE scene_settings SET output_profile=? WHERE channel_id=?", (output_profile,channel))
             if audio_base_enabled is not None:
                 db.execute("UPDATE scene_settings SET audio_base_enabled=? WHERE channel_id=?", (bool(audio_base_enabled),channel))
             if audio_base_gain_db is not None:
@@ -303,25 +309,25 @@ def scene_encoder_profile():
     return preset, threads, bitrate
 
 
-def preflight_scene(media_root, base_file, layers, text_layers, canvas_preset="landscape"):
+def preflight_scene(media_root, base_file, layers, text_layers, canvas_preset="landscape", output_profile="server"):
     """Catch missing files, unsupported fonts and invalid filter expressions BEFORE
     persisting the new layout or interrupting an active channel.
     """
     _validate_stack_ids(layers, text_layers)
-    scene_encoder_profile()
+    _, _, _, fps = resolve_output_profile(output_profile, scene_encoder_profile())
     width, height = canvas_size(canvas_preset)
     if base_file:
         _media_file(media_root, base_file)
     for i, layer in enumerate(layers):
         _media_file(media_root, layer.media_file)
         item = layer.model_dump() if hasattr(layer, "model_dump") else vars(layer)
-        effect_filters(item, i + 1, "v0", i + 1, width, height)
+        effect_filters(item, i + 1, "v0", i + 1, width, height, fps)
     if text_layers:
         with tempfile.TemporaryDirectory(prefix="streamcore-scene-check-") as directory:
             for i, layer in enumerate(text_layers):
                 item = layer.model_dump() if hasattr(layer, "model_dump") else vars(layer)
                 render_text_layer(item, Path(directory) / f"text_{i}.png", width, height)
-                effect_filters({**item, "fit": "contain"}, i + 1, "v0", i + 1, width, height)
+                effect_filters({**item, "fit": "contain"}, i + 1, "v0", i + 1, width, height, fps)
 
 
 def scene_command(connect, channel, base_file, media_root, target, text_cache=None, scene_override=None):
@@ -353,6 +359,8 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
     saved = scene_for(connect, channel)
     override = scene_override or {}
     preset = override.get("canvas_preset") or saved["canvas_preset"]
+    encoder_preset, threads, bitrate, fps = resolve_output_profile(
+        override.get("output_profile") or saved["output_profile"], scene_encoder_profile())
     base_enabled = override.get("audio_base_enabled")
     if base_enabled is None: base_enabled = saved["audio_base_enabled"]
     base_gain = override.get("audio_base_gain_db")
@@ -364,8 +372,8 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
         args = ["-re", "-stream_loop", "-1", "-i", base_path]
         if base_enabled and _audio_present(base_path): audio_sources.append((0,audio_gain(base_gain)))
     else:
-        args = ["-re", "-f", "lavfi", "-i", f"testsrc2=size={width}x{height}:rate=25"]
-    graph = [f"[0:v]fps=25,scale={width}:{height}:force_original_aspect_ratio=decrease,"
+        args = ["-re", "-f", "lavfi", "-i", f"testsrc2=size={width}x{height}:rate={fps}"]
+    graph = [f"[0:v]fps={fps},scale={width}:{height}:force_original_aspect_ratio=decrease,"
              f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,"
              "setsar=1,setpts=PTS-STARTPTS,format=rgba[v0]"]
     previous = "v0"
@@ -385,12 +393,12 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
                 raise ValueError("شناسه لایه متنی معتبر نیست.")
             check_timing(layer["effect"],layer["start_sec"],layer["duration_sec"],layer["repeat_sec"])
             image = render_text_layer(layer,cache / f"{channel}_{layer['layer_id']}.png", width, height)
-            args += ["-re", "-loop", "1", "-framerate", str(FPS), "-i", image]
+            args += ["-re", "-loop", "1", "-framerate", str(fps), "-i", image]
             layer["fit"] = "contain"
         else:
             filename = _media_file(media_root, layer["media_file"])
             if layer["kind"] == "image":
-                args += ["-re", "-loop", "1", "-framerate", str(FPS), "-i", filename]
+                args += ["-re", "-loop", "1", "-framerate", str(fps), "-i", filename]
             elif layer["kind"] == "video":
                 args += ["-re", "-stream_loop", "-1", "-i", filename]
                 if layer.get("audio_enabled") and _audio_present(filename):
@@ -398,10 +406,9 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
             else:
                 raise ValueError("نوع رسانه صحنه نامعتبر است.")
         overlay_index += 1
-        graph.extend(effect_filters(layer, overlay_index, previous, overlay_index, width, height))
+        graph.extend(effect_filters(layer, overlay_index, previous, overlay_index, width, height, fps))
         previous = f"v{overlay_index}"
     graph.append(f"[{previous}]format=yuv420p[vout]")
-    preset, threads, bitrate = scene_encoder_profile()
     # Keep one video encoder. Only explicitly enabled audio tracks are probed.
     # The second graph is after the first -map so snapshot generation omits audio.
     audio_args = []
@@ -424,9 +431,9 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
              "-filter_complex_threads", str(threads)] + args +
             ["-filter_complex", ";".join(graph), "-map", "[vout]"] + audio_args +
             [
-             "-c:v", "libx264", "-threads", str(threads), "-preset", preset,
-             "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-r", str(FPS),
-             "-g", "50", "-b:v", f"{bitrate}k", "-maxrate", f"{bitrate}k",
+             "-c:v", "libx264", "-threads", str(threads), "-preset", encoder_preset,
+             "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-r", str(fps),
+             "-g", str(fps * 2), "-b:v", f"{bitrate}k", "-maxrate", f"{bitrate}k",
              "-bufsize", f"{bitrate * 2}k",
              "-c:a", "aac", "-ar", "48000", "-b:a", "128k", "-f", "flv", target])
 
