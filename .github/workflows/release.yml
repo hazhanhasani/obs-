@@ -3,7 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [VERSION]
+    # A release request retries publication after a validated fix without changing VERSION.
+    paths: [VERSION, '.github/release-request']
     tags:
       - 'v*.*.*'
 permissions:
