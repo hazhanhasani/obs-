@@ -222,10 +222,19 @@ test("schedule saves local date/time and persists after reload, cancels cleanly"
  await page.locator("#schedule-editor summary").click();
  assert.equal(await page.locator("#schedule-start").inputValue(),dates[0]);
  assert.equal(await page.locator("#schedule-cancel").isEnabled(),true);
+ // Cancel disables its button before the DELETE and overview refresh finish.
+ // Exercise slow refresh and await the actual rendered state, not the busy button.
+ await page.route("**/api/overview",async route=>{
+  await new Promise(resolve=>setTimeout(resolve,300));
+  await route.continue();
+ });
  const cancelled=page.waitForResponse(r=>r.url().endsWith("/schedule")&&r.request().method()==="DELETE");
  await page.locator("#schedule-cancel").click();assert.equal((await cancelled).status(),200);
- await page.waitForFunction(()=>document.querySelector("#schedule-cancel").disabled);
- assert.ok((await page.locator("#schedule-status").textContent()).includes("لغو شده"));
+ await page.waitForFunction(()=>document.querySelector("#schedule-status").textContent.includes("لغو شده"));
+ assert.equal(await page.locator("#schedule-cancel").isDisabled(),true);
+ await page.reload();await page.locator("#server-status[data-state=online]").waitFor();
+ await page.waitForFunction(()=>document.querySelector("#schedule-status").textContent.includes("لغو شده"));
+ assert.equal(await page.locator("#schedule-cancel").isDisabled(),true);
  assert.deepEqual(errors,[]);await context.close();
 });
 
@@ -629,10 +638,19 @@ test("weekly schedule saves selected weekdays and explicit timezone, reloads and
  assert.equal(await page.locator('[name="schedule-day"][value="0"]').isChecked(),true);
  assert.equal(await page.locator("#schedule-zone").inputValue(),"Asia/Tehran");
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+ // Cancel disables its button before the DELETE and overview refresh finish.
+ // Exercise slow refresh and await the actual rendered state, not the busy button.
+ await page.route("**/api/overview",async route=>{
+  await new Promise(resolve=>setTimeout(resolve,300));
+  await route.continue();
+ });
  const cancelled=page.waitForResponse(r=>r.url().endsWith("/schedule")&&r.request().method()==="DELETE");
  await page.locator("#schedule-cancel").click();assert.equal((await cancelled).status(),200);
- await page.waitForFunction(()=>document.querySelector("#schedule-cancel").disabled);
- assert.ok((await page.locator("#schedule-status").textContent()).includes("لغو شده"));
+ await page.waitForFunction(()=>document.querySelector("#schedule-status").textContent.includes("لغو شده"));
+ assert.equal(await page.locator("#schedule-cancel").isDisabled(),true);
+ await page.reload();await page.locator("#server-status[data-state=online]").waitFor();
+ await page.waitForFunction(()=>document.querySelector("#schedule-status").textContent.includes("لغو شده"));
+ assert.equal(await page.locator("#schedule-cancel").isDisabled(),true);
  assert.deepEqual(errors,[]);await context.close();
 });
 

@@ -74,8 +74,7 @@ printf '%s\n' "$old" > "$backup/previous-commit"
 container="$(docker compose ps -q dashboard)"
 [[ -n "$container" ]] || stop "Dashboard must run for a safe SQLite backup."
 db_staging="/tmp/streamcore-update-${stamp}.sqlite3"
-docker compose exec -T dashboard python3 - "$db_staging" <<'PY' ||
-  stop "Database backup failed."
+if ! docker compose exec -T dashboard python3 - "$db_staging" <<'PY'
 import sqlite3
 import sys
 source="/data/streamcore.sqlite3"
@@ -84,6 +83,9 @@ with sqlite3.connect(source) as src, sqlite3.connect(sys.argv[1]) as dst:
     if dst.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
         raise RuntimeError("SQLite snapshot failed integrity check")
 PY
+then
+  stop "Database backup failed."
+fi
 docker cp "$container:$db_staging" "$backup/database.sqlite3" ||
   stop "Cannot export SQLite backup."
 docker compose exec -T dashboard rm -f -- "$db_staging" ||
