@@ -282,9 +282,9 @@ function uploadMediaFile(file){
 }
 
 function renderMedia(media){
-  const displayType=m=>m.kind==="image"?"تصویر":duration(m.duration);
-  const icon=m=>m.kind==="image"?"bi-image":"bi-film";
-  const action=m=>m.kind==="image"
+  const displayType=m=>m.kind==="image"?"تصویر":m.kind==="audio"?"صوت · "+duration(m.duration):duration(m.duration);
+  const icon=m=>m.kind==="image"?"bi-image":m.kind==="audio"?"bi-music-note-beamed":"bi-film";
+  const action=m=>m.kind==="audio"?'<button class="mini-action" data-go-music>انتخاب در میکسر صدا</button>':m.kind==="image"
     ?'<button class="mini-action" data-go-scene>افزودن به صحنه</button>'
     :'<button class="mini-action" data-use="'+esc(m.file)+'">انتخاب برای کانال</button>';
   const html=media.slice(0,6).map(m=>'<tr><td><span class="media-name"><span class="media-thumb"><i class="bi '+icon(m)+'"></i></span>'+esc(m.name)+'</span></td><td>'+displayType(m)+'</td><td dir="ltr">'+size(m.bytes)+'</td><td>'+action(m)+'</td></tr>').join("");
@@ -646,7 +646,8 @@ function setup(){
     if(state.uploadRequest)return;
     const file=$("media-file").files[0];if(!file)return;
     const isImage=/\.(png|jpe?g|webp)$/i.test(file.name);
-    const maxMB=isImage?(state.overview?.limits?.max_image_mb||12):(state.overview?.limits?.max_upload_mb||1024);
+    const isAudio=/\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i.test(file.name);
+    const maxMB=isImage?(state.overview?.limits?.max_image_mb||12):isAudio?(state.overview?.limits?.max_audio_mb||128):(state.overview?.limits?.max_upload_mb||1024);
     if(!file.size || file.size>maxMB*1024*1024){
       const message=!file.size?"فایل انتخاب‌شده خالی است.":"حداکثر حجم مجاز "+fa(maxMB)+" مگابایت است.";
       $("upload-result").textContent=message;toast(message);return;
@@ -682,6 +683,7 @@ function setup(){
     const destRotate=e.target.closest("[data-rotate-dest]");
     if(destRotate){const key=prompt("کلید جدید استریم را وارد کنید (کلید ذخیره‌شده هرگز نمایش داده نمی‌شود):");
       if(key)await action("/destinations/"+destRotate.dataset.rotateDest,{method:"PATCH",body:json({stream_key:key})});return;}
+    const music=e.target.closest("[data-go-music]");if(music){page("scene");$("scene-audio").open=true;return;}
     const scene=e.target.closest("[data-go-scene]");if(scene){page("scene");return;}
     const use=e.target.closest("[data-use]");if(use){await selectMedia(use.dataset.use);return;}
     const manage=e.target.closest("[data-manage]");if(manage){state.channel=manage.dataset.manage;state.sourceDraft=null;page("dashboard");render();return;}

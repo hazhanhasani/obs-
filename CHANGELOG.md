@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.9-alpha — independent audio source
+- Upload validated audio-only MP3/WAV/M4A/AAC/OGG/OPUS/FLAC files to the media library; add one looping music source with mute and gain to the scene mixer.
+- Preserve music in live scene settings, named drafts and undo/redo; prevent deleting referenced audio and keep it out of visual/video-only selectors. One existing AAC stream and video encoder; no extra broadcast process.
+
 ## 0.10.8-alpha — verify RTMPS peer certificates
 - Explicitly enable TLS verification with the Debian CA bundle for RTMPS relays; FFmpeg 7.x otherwise defaults to verification disabled. Plain RTMP is unchanged.
 - Actual isolated TLS handshake tests on the Debian GnuTLS FFmpeg build reject untrusted certificates and wrong hostnames before RTMP bytes, and accept a trusted matching certificate. No insecure fallback.

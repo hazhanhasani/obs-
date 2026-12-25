@@ -24,6 +24,7 @@ from solid_sources import solid_source
 from starlette.middleware.sessions import SessionMiddleware
 from destinations import DestinationSupervisor, init_table
 from telemetry import ProgressTracker
+from music import AUDIO_EXT, MAX_AUDIO_BYTES, inspect_audio, validate_music
 from scene import init_scene_db, scene_for, save_scene, remove_scene, is_scene_media_used, scene_command, preflight_scene, validate_scene, validate_text_layers, scene_snapshot_command
 from scene_geometry import canvas_size, CANVAS_PRESETS
 import scene_library
@@ -47,7 +48,7 @@ COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
 SLUG = re.compile(r"^[a-z][a-z0-9_-]{2,39}$")
 VIDEO_EXT = {".mp4", ".mkv", ".mov"}
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp"}
-VALID_EXT = VIDEO_EXT | IMAGE_EXT
+VALID_EXT = VIDEO_EXT | IMAGE_EXT | AUDIO_EXT
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
 Image.MAX_IMAGE_PIXELS = 20_000_000
 
@@ -136,6 +137,8 @@ def inspect_media(path: Path):
         except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as error:
             raise ValueError("فایل تصویر معتبر نیست.") from error
         return "image", 0.0
+    if path.suffix.lower() in AUDIO_EXT:
+        return "audio", inspect_audio(path)
     return "video", validate_media(path)
 
 
@@ -451,7 +454,7 @@ def overview():
         "destinations": destination_manager.public_rows(),
         "recording": recording_manager.public(),
         "system": {"cpu": cpu, "ram": ram, "total_ram": round(psutil.virtual_memory().total / 1024**3, 1)},
-        "limits": {"max_upload_mb": MAX_MB, "max_image_mb": 12, "ingest_enabled": ingest_manager.enabled},
+        "limits": {"max_upload_mb": MAX_MB, "max_image_mb": 12, "max_audio_mb": min(MAX_MB,128), "ingest_enabled": ingest_manager.enabled},
         "time": int(time.time())
     }
 
@@ -860,6 +863,11 @@ def remove_channel(request: Request, channel: str):
     remove_scene(connect, channel)
     return {"ok": True}
 
+def media_upload_limit(suffix):
+    if suffix in IMAGE_EXT:
+        return MAX_IMAGE_BYTES
+    return min(MAX_MB * 1024 * 1024, MAX_AUDIO_BYTES) if suffix in AUDIO_EXT else MAX_MB * 1024 * 1024
+
 async def save_media_stream(original: str, chunks):
     """Write directly to persistent /media (without a second multipart temp copy)."""
     original = Path(original or "").name.strip()
@@ -867,12 +875,12 @@ async def save_media_stream(original: str, chunks):
         raise HTTPException(status_code=422, detail="نام فایل معتبر نیست.")
     suffix = Path(original).suffix.lower()
     if suffix not in VALID_EXT:
-        raise HTTPException(status_code=422, detail="فرمت‌های مجاز MP4، MOV، MKV، PNG، JPG و WebP هستند.")
+        raise HTTPException(status_code=422, detail="فرمت‌های مجاز ویدئو، تصویر و MP3/WAV/M4A/AAC/OGG/OPUS/FLAC هستند.")
 
     stored_name = secrets.token_hex(16) + suffix
     destination = MEDIA / stored_name
     total = 0
-    limit = MAX_IMAGE_BYTES if suffix in IMAGE_EXT else MAX_MB * 1024 * 1024
+    limit = media_upload_limit(suffix)
     try:
         with destination.open("xb") as out:
             async for chunk in chunks:
@@ -882,7 +890,7 @@ async def save_media_stream(original: str, chunks):
                 if total > limit:
                     raise HTTPException(
                         status_code=413,
-                        detail="حجم فایل از محدودیت مجاز برای تصویر یا ویدئو بیشتر است."
+                        detail="حجم فایل از محدودیت مجاز رسانه بیشتر است."
                     )
                 await asyncio.to_thread(out.write, chunk)
         if not total:
@@ -917,7 +925,7 @@ async def upload_raw(request: Request, filename: str):
             declared_size = int(declared)
         except ValueError as error:
             raise HTTPException(status_code=400, detail="اندازه درخواست معتبر نیست.") from error
-        if declared_size > (MAX_IMAGE_BYTES if Path(filename).suffix.lower() in IMAGE_EXT else MAX_MB * 1024 * 1024):
+        if declared_size > media_upload_limit(Path(filename).suffix.lower()):
             raise HTTPException(status_code=413, detail="حجم فایل بیشتر از حد مجاز است.")
     return await save_media_stream(filename, request.stream())
 
@@ -1027,7 +1035,13 @@ class SceneTextInput(BaseModel):
     repeat_sec: float = Field(default=0, ge=0, le=3600)
 
 
+class MusicInput(BaseModel):
+    file: str | None = Field(default=None,max_length=255)
+    enabled: bool = True
+    gain_db: float = Field(default=0,ge=-60,le=12,allow_inf_nan=False)
+
 class SceneInput(BaseModel):
+    music: MusicInput | None = None
     output_profile: str | None = Field(default=None, pattern=r"^(server|balanced|economy)$")
     audio_base_enabled: bool | None = None
     audio_base_gain_db: float | None = Field(default=None, ge=-60, le=12, allow_inf_nan=False)
@@ -1040,6 +1054,7 @@ class SceneInput(BaseModel):
 
 
 class LibrarySceneInput(SceneInput):
+    music: MusicInput = Field(default_factory=MusicInput)
     output_profile: str = Field(default="server", pattern=r"^(server|balanced|economy)$")
     audio_base_enabled: bool = True
     audio_base_gain_db: float = Field(default=0, ge=-60, le=12, allow_inf_nan=False)
@@ -1112,10 +1127,12 @@ def update_scene(request: Request, channel: str, body: SceneInput):
         # Validate external files, fonts, timing and FFmpeg filter generation
         # before saving the scene or stopping the currently running publisher.
         preset = body.canvas_preset or saved["canvas_preset"]
+        with connect() as db:
+            music=validate_music(db,body.music if body.music is not None else saved["music"])
         preflight_scene(MEDIA, body.base_file, body.layers, body.text_layers, preset,
-                        body.output_profile or saved["output_profile"])
+                        body.output_profile or saved["output_profile"],music)
         save_scene(connect, channel, body.base_file, body.layers, body.text_layers,
-                   body.canvas_preset, body.audio_base_enabled, body.audio_base_gain_db, body.output_profile)
+                   body.canvas_preset, body.audio_base_enabled, body.audio_base_gain_db, body.output_profile, body.music)
     except LookupError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     except ValueError as error:
@@ -1158,7 +1175,7 @@ def render_scene_snapshot(channel: str, body: SceneInput):
             scene_override={"media": media_layers, "text_layers": text_layers,
                              "canvas_preset": body.canvas_preset or saved["canvas_preset"],
                              "output_profile": body.output_profile or saved["output_profile"],
-                             "audio_base_enabled": False}
+                             "audio_base_enabled": False,"music":{"file":None,"enabled":False,"gain_db":0}}
         )
         snapshot = scene_snapshot_command(command)
         try:
@@ -1190,9 +1207,11 @@ async def preview_unpublished_scene(request: Request, channel: str, body: SceneI
         if texts is None:
             texts = [SceneTextInput(**item) for item in saved["text_layers"]]
         validate_text_layers(texts)
+        with connect() as db:
+            music=validate_music(db,body.music if body.music is not None else saved["music"])
         preflight_scene(MEDIA, body.base_file, body.layers, texts,
                         body.canvas_preset or saved["canvas_preset"],
-                        body.output_profile or saved["output_profile"])
+                        body.output_profile or saved["output_profile"],music)
     except LookupError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     except (ValueError, OSError) as error:
@@ -1252,6 +1271,8 @@ def media_poster(request: Request, media_id: int):
         raise HTTPException(status_code=404, detail="فایل وجود ندارد.")
     if row["kind"] == "image":
         return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
+    if row["kind"] != "video":
+        raise HTTPException(status_code=422, detail="فایل صوتی تصویر بندانگشتی ندارد.")
     thumbnail_dir = DATA / "posters"
     thumbnail_dir.mkdir(parents=True, exist_ok=True)
     thumbnail = thumbnail_dir / (path.stem + ".jpg")

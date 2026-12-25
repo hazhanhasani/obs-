@@ -7,6 +7,7 @@ import unicodedata
 
 from scene import validate_scene, validate_text_layers, _validate_stack_ids, validate_key_budget
 from scene_geometry import canvas_size
+from music import validate_music
 
 MAX_SCENES = 32
 
@@ -76,6 +77,8 @@ def store_scene(connect, channel, name, scene, scene_id=None):
         db.execute("BEGIN IMMEDIATE")
         require_channel(db, channel)
         media = validate_scene(connect, scene.base_file, scene.layers)
+        music=validate_music(db,getattr(scene,"music",None) or {"file":None,"enabled":True,"gain_db":0})
+        if music["file"]:media[music["file"]]="audio"
         if scene_id is None:
             count = db.execute("SELECT count(*) FROM scene_library WHERE channel_id=?", (channel,)).fetchone()[0]
             if count >= MAX_SCENES:
