@@ -10,6 +10,7 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from media_filters import COLOR_FIELDS, FLIP_FIELDS, color_value
 from scene_geometry import canvas_size, CANVAS_PRESETS, layer_bounds
 from text_effects import (MAX_TEXT_LAYERS, COLOR, check_timing,
                           render_text_layer, effect_filters)
@@ -82,7 +83,9 @@ def init_scene_db(connect):
             ("scene_settings", (("audio_base_enabled", "INTEGER NOT NULL DEFAULT 1"),
                                 ("audio_base_gain_db", "REAL NOT NULL DEFAULT 0"))),
             ("scene_layers", (("audio_enabled", "INTEGER NOT NULL DEFAULT 0"),
-                              ("audio_gain_db", "REAL NOT NULL DEFAULT 0"))),
+                              ("audio_gain_db", "REAL NOT NULL DEFAULT 0"),
+                              *((k, "INTEGER NOT NULL DEFAULT 100") for k in COLOR_FIELDS),
+                              *((k, "INTEGER NOT NULL DEFAULT 0") for k in FLIP_FIELDS))),
         ):
             existing = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
             for column, declaration in columns:
@@ -100,7 +103,8 @@ def audio_gain(value):
 def _source_metadata(item):
     return {**item, "locked": bool(item.get("locked", False)),
             "visible": bool(item.get("visible", True)),
-            **({"audio_enabled": bool(item["audio_enabled"])} if "audio_enabled" in item else {})}
+            **({"audio_enabled": bool(item["audio_enabled"])} if "audio_enabled" in item else {}),
+            **{k: bool(item[k]) for k in FLIP_FIELDS if k in item}}
 
 def _validate_stack_ids(layers, texts):
     ids = [l.layer_id for l in [*layers, *(texts or [])] if hasattr(l, "layer_id")]
@@ -113,7 +117,7 @@ def scene_for(connect, channel):
         if row is None:
             raise LookupError("کانال پیدا نشد.")
         layers = [_source_metadata(dict(x)) for x in db.execute(
-            "SELECT layer_id,media_file,x,y,w,h,fit,opacity,effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index,audio_enabled,audio_gain_db "
+            "SELECT layer_id,media_file,x,y,w,h,fit,opacity,effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index,audio_enabled,audio_gain_db,brightness,contrast,saturation,flip_h,flip_v "
             "FROM scene_layers WHERE channel_id=? ORDER BY layer_order", (channel,)
         )]
         text_layers = [_source_metadata(dict(x)) for x in db.execute(
@@ -159,6 +163,7 @@ def validate_scene(connect, base_file, layers):
         if l.fit not in SUPPORTED_FITS:
             raise ValueError("حالت تناسب تصویر نامعتبر است.")
         audio_gain(getattr(l,"audio_gain_db",0))
+        for k in COLOR_FIELDS: color_value(getattr(l,k,100))
         if getattr(l,"audio_enabled",False) and (media[l.media_file]!="video" or
                 any(getattr(l,k,0) for k in ("start_sec","duration_sec","repeat_sec"))):
             raise ValueError("صدا فقط برای لایه ویدئویی بدون زمان‌بندی قابل فعال‌سازی است.")
@@ -210,13 +215,15 @@ def save_scene(connect, channel, base_file, layers, text_layers=None, canvas_pre
         db.execute("DELETE FROM scene_layers WHERE channel_id=?", (channel,))
         db.executemany(
             "INSERT INTO scene_layers(channel_id,layer_id,media_file,x,y,w,h,fit,opacity,"
-            "effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index,audio_enabled,audio_gain_db)"
-            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "effect,start_sec,duration_sec,repeat_sec,layer_order,locked,visible,z_index,audio_enabled,audio_gain_db,brightness,contrast,saturation,flip_h,flip_v)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [(channel,l.layer_id,l.media_file,l.x,l.y,l.w,l.h,l.fit,l.opacity,
               getattr(l,"effect","none"),getattr(l,"start_sec",0),
               getattr(l,"duration_sec",0),getattr(l,"repeat_sec",0),i,
               bool(getattr(l,"locked",False)),bool(getattr(l,"visible",True)),getattr(l,"z_index",None),
-              bool(getattr(l,"audio_enabled",False)),audio_gain(getattr(l,"audio_gain_db",0)))
+              bool(getattr(l,"audio_enabled",False)),audio_gain(getattr(l,"audio_gain_db",0)),
+              *(color_value(getattr(l,k,100)) for k in COLOR_FIELDS),
+              *(bool(getattr(l,k,False)) for k in FLIP_FIELDS))
              for i,l in enumerate(layers)]
         )
         if text_layers is not None:
@@ -328,7 +335,7 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
             media = [dict(r) for r in db.execute(
                 "SELECT sl.layer_id,sl.media_file,sl.x,sl.y,sl.w,sl.h,sl.fit,sl.opacity,"
                 "sl.effect,sl.start_sec,sl.duration_sec,sl.repeat_sec,"
-                "sl.layer_order,sl.locked,sl.visible,sl.z_index,sl.audio_enabled,sl.audio_gain_db,m.kind FROM scene_layers sl "
+                "sl.layer_order,sl.locked,sl.visible,sl.z_index,sl.audio_enabled,sl.audio_gain_db,sl.brightness,sl.contrast,sl.saturation,sl.flip_h,sl.flip_v,m.kind FROM scene_layers sl "
                 "JOIN media m ON m.file=sl.media_file WHERE sl.channel_id=? "
                 "ORDER BY sl.layer_order", (channel,)
             )]

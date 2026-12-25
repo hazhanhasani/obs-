@@ -210,3 +210,7 @@
 .audio-toggle{display:flex;align-items:center;gap:8px;line-height:1.6;font-size:12px;padding:8px 0}
 .audio-toggle input{width:18px;height:18px;accent-color:var(--orange);flex:0 0 auto}
 #scene-audio-layer-controls{min-width:0}
+
+.scene-filter-panel{margin-block:12px;padding:12px;border:1px solid var(--border,#34455b);border-radius:12px}
+.scene-filter-panel summary{cursor:pointer;font-weight:600;margin-block-end:8px}
+.scene-filter-panel .audio-toggle{display:flex;align-items:center;gap:8px;margin-block:8px}

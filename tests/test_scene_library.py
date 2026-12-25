@@ -49,11 +49,15 @@ def test_scene_library_validates_media_and_prevents_deleting_referenced_assets()
             media_id=db.execute("INSERT INTO media(file,name,bytes,duration,created,kind) VALUES(?,?,?,?,?,?)",(file,file,7,0,1,"image")).lastrowid
         try:
             assert c.post(root,headers=h,json=draft(file="missing.png")).status_code==422
-            created=c.post(root,headers=h,json=draft(file=file))
+            payload=draft(file=file)
+            payload["scene"]["layers"][0].update(brightness=135,contrast=120,saturation=0,flip_h=True,flip_v=True)
+            created=c.post(root,headers=h,json=payload)
             assert created.status_code==201
             scene_id=created.json()["id"]
             stored=c.get(root+"/"+scene_id).json()["scene"]["layers"][0]
             assert stored["locked"] is True and stored["visible"] is False
+            assert stored["brightness"]==135 and stored["contrast"]==120 and stored["saturation"]==0
+            assert stored["flip_h"] is True and stored["flip_v"] is True
             assert c.delete("/api/media/"+str(media_id),headers=h).status_code==409
             assert c.delete("/api/channels/librarymedia",headers=h).status_code==200
             assert c.delete("/api/media/"+str(media_id),headers=h).status_code==200

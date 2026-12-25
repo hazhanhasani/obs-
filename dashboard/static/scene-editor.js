@@ -102,9 +102,14 @@
   const byFile=(name)=>media.find(m=>m.file===name);
   const getLayer=(id)=>layers.find(l=>l.layer_id===id)||textLayers.find(l=>l.layer_id===id);
   const isText=(l)=>!!l&&typeof l.text==="string";
+  const filterNames=["brightness","contrast","saturation"];
+  const flipNames=["flip_h","flip_v"];
+  const filterValue=(v)=>v==null||!Number.isFinite(Number(v))?100:clamp(Math.round(Number(v)),0,200);
+  const filterDefaults=(l)=>Object.fromEntries([...filterNames.map(k=>[k,filterValue(l[k])]),...flipNames.map(k=>[k,!!l[k]])]);
+  const filterCSS=(l)=>{const f=filterDefaults(l);if(filterNames.every(k=>f[k]===100)&&flipNames.every(k=>!f[k]))return "";return "filter:saturate("+f.saturation+"%) contrast("+f.contrast+"%) brightness("+f.brightness+"%);transform:scale("+ (f.flip_h?-1:1)+","+(f.flip_v?-1:1)+");";};
   const normalize=(l)=>({...l,locked:!!l.locked,visible:l.visible!==false&&l.visible!==0,effect:l.effect||"none",start_sec:Number(l.start_sec)||0,
     duration_sec:Number(l.duration_sec)||0,repeat_sec:Number(l.repeat_sec)||0,
-    ...(typeof l.text!=="string"?{audio_enabled:!!l.audio_enabled,audio_gain_db:Number(l.audio_gain_db)||0}:{})});
+    ...(typeof l.text!=="string"?{audio_enabled:!!l.audio_enabled,audio_gain_db:Number(l.audio_gain_db)||0,...filterDefaults(l)}:{})});
   const poster=(name)=>{const m=byFile(name);return m?"/api/media/poster/"+m.id:"";};
   const fileName=(name)=>byFile(name)?.name||"Unknown file";
   function invalidateActualPreview(){
@@ -161,7 +166,7 @@
       const m=byFile(l.media_file);
       const css='left:'+l.x+'%;top:'+l.y+'%;width:'+l.w+'%;height:'+l.h+'%;opacity:'+(l.opacity/100)+';z-index:'+orderedLayers().indexOf(l)+';';
       return '<div class="scene-item '+(selected===l.layer_id?"selected":"")+'" data-layer="'+safe(l.layer_id)+'" style="'+css+'" data-locked="'+!!l.locked+'" tabindex="0" role="button" aria-label="انتخاب لایه '+(i+1)+'">'
-        +'<img draggable="false" src="'+poster(l.media_file)+'" style="object-fit:'+(l.fit==="stretch"?"fill":safe(l.fit))+'" alt="">'
+        +'<img draggable="false" src="'+poster(l.media_file)+'" style="object-fit:'+(l.fit==="stretch"?"fill":safe(l.fit))+';'+filterCSS(l)+'" alt="">'
         +(m?.kind==="video"?'<span class="scene-video-chip"><i class="bi bi-play-fill"></i> ویدئو</span>':'')
         +'<span class="scene-item-name">'+(i+1)+'</span></div>';
     });
@@ -216,6 +221,15 @@
     item.audio_gain_db=clamp(Number($("scene-audio-layer-gain").value)||0,-60,12);
     renderProperties();checkpoint(before);markDirty();
   }
+  function layerFiltersChanged(reset=false){
+    if(drag)return;
+    const item=getLayer(selected);
+    if(!item||item.locked||isText(item))return;
+    const before=snapshot();
+    for(const k of filterNames)item[k]=reset?100:filterValue($("scene-filter-"+k).value);
+    for(const k of flipNames)item[k]=reset?false:$("scene-filter-"+k).checked;
+    checkpoint(before);markDirty();preview();
+  }
   function renderProperties(){
     const item=getLayer(selected),textItem=isText(item);
     $("scene-properties-empty").hidden=!!item;
@@ -228,6 +242,12 @@
     $("scene-effect").value=item.effect||"none";
     for(const n of ["start","duration","repeat"])$("scene-"+n).value=Number(item[n+"_sec"])||0;
     $("scene-fit-container").hidden=textItem;
+    $("scene-media-filters").hidden=textItem;
+    if(!textItem){
+      const f=filterDefaults(item);
+      for(const k of filterNames)$("scene-filter-"+k).value=f[k];
+      for(const k of flipNames)$("scene-filter-"+k).checked=f[k];
+    }
     $("scene-text-properties").hidden=!textItem;
     const videoLayer=!textItem&&byFile(item.media_file)?.kind==="video";
     $("scene-audio-layer-controls").hidden=!videoLayer;
@@ -860,6 +880,8 @@
     $("scene-channel").addEventListener("change",e=>open(e.target.value));
     for(const id of ["scene-audio-base-enabled","scene-audio-base-gain"])$(id)?.addEventListener("change",baseAudioChanged);
     for(const id of ["scene-audio-layer-enabled","scene-audio-layer-gain"])$(id)?.addEventListener("change",layerAudioChanged);
+    for(const k of [...filterNames,...flipNames])$("scene-filter-"+k).addEventListener("change",()=>layerFiltersChanged());
+    $("scene-filter-reset").addEventListener("click",()=>layerFiltersChanged(true));
     if($("scene-library")){
       $("scene-library").addEventListener("toggle",()=>{if($("scene-library").open)fetchLibrary();});
       $("scene-library-select").addEventListener("change",e=>{

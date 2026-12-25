@@ -9,7 +9,7 @@
 | Sources | local H264 files, image, text, test source; bounded looping playlists, one-shot scheduling, optional authenticated RTMP contribution | recurring scheduling, solid color, additional authorized network sources, optional browser-based sources (resource budgets) |
 | Audio | gain/mute, base and opt-in video routing and limiter | live meters and additional input types |
 | Transform/layout | normalized 8 handles, alignment, snap, lock, visibility, undo | rotation, crop, groups, multi-select, source duplication |
-| Filters/transitions | limited motion effects | color/opacity/keying; validated cut/fade; no false claim of zero interruption |
+| Filters/transitions | motion effects, bounded media RGB corrections and H/V flip | crop/rotation/keying; validated cut/fade; no false claim of zero interruption |
 | Output | RTMP/RTMPS fanout, HLS viewer, private bounded stream-copy recording, RTMP contribution relay | replay buffer, stream presets, health, SRT if justified; no redundant transcodes |
 | Studio control | responsive editor, frame preview | scene collections, hotkeys, preview/program, authenticated remote control |
 | Stats/administration | process metrics, single admin, revocable private HLS invitations and rolling request counts | bounded events, roles, backups, further privacy-preserving measurements |

@@ -876,6 +876,11 @@ def delete_media(request: Request, media_id: int):
 
 
 class SceneLayerInput(BaseModel):
+    brightness: int = Field(default=100, ge=0, le=200)
+    contrast: int = Field(default=100, ge=0, le=200)
+    saturation: int = Field(default=100, ge=0, le=200)
+    flip_h: bool = False
+    flip_v: bool = False
     audio_enabled: bool = False
     audio_gain_db: float = Field(default=0, ge=-60, le=12, allow_inf_nan=False)
     locked: bool = False

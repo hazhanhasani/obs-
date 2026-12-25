@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, features
 from scene_geometry import layer_bounds, ffmpeg_sizing
+from media_filters import filters_for
 
 CANVAS_W, CANVAS_H = 1280, 720
 MAX_TEXT_LAYERS = 5
@@ -127,7 +128,8 @@ def effect_filters(layer, input_index, prev, output_index, canvas_width=CANVAS_W
     sizing = ffmpeg_sizing(bounds, layer.get("fit", "contain"))
     opacity = _num(layer.get("opacity", 100) / 100)
     effect = layer.get("effect", "none")
-    filters = (f"[{input_index}:v]fps=25,{sizing},setsar=1,"
+    corrections = "".join("," + item for item in filters_for(layer))
+    filters = (f"[{input_index}:v]fps=25,{sizing}{corrections},setsar=1,"
                f"setpts=PTS-STARTPTS,colorchannelmixer=aa={opacity}")
     start = float(layer.get("start_sec", 0))
     if effect == "fade":
