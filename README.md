@@ -93,6 +93,10 @@ Do not use the earlier frontend-only hot-copy procedure for this version.
 
 Choose server-default 25 fps, balanced 20 fps, or economy 15 fps while preserving the server bitrate limit and single encoder. See [settings and measured workload comparison](docs/SCENE_OUTPUT_PROFILES.md).
 
+### Source crop and rotation
+
+Trim up to 45% from each original source edge, rotate by quarter turns and retain the selection rectangle. See [source transform controls and limits](docs/SCENE_SOURCE_TRANSFORMS.md).
+
 ### Media source color filters
 
 Adjust brightness, contrast, saturation and horizontal/vertical flip in the existing scene editor. Neutral values add no processing; actual frame preview uses the same filter graph as the program. See [media filter controls and limits](docs/SCENE_MEDIA_FILTERS.md).
