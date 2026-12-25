@@ -367,6 +367,18 @@ def preflight_scene(media_root, base_file, layers, text_layers, canvas_preset="l
                 effect_filters({**item, "fit": "contain"}, i + 1, "v0", i + 1, width, height, fps)
 
 
+def _still_image_input(path, layer, fps):
+    """Decode invariant pixels once; overlay framesync repeats the result.
+
+    Timing, blinking and slide positions are evaluated on the live base
+    timeline by the overlay filter. The alpha fade is different: it changes
+    the source pixels over time and must continue receiving frames.
+    """
+    timing = layer.get("effect", "none")
+    options = [] if timing in {"none", "blink", "slide-left", "slide-right"} else ["-re", "-loop", "1"]
+    return options + ["-framerate", str(fps), "-i", path]
+
+
 def scene_command(connect, channel, base_file, media_root, target, text_cache=None, scene_override=None):
     """Use identical FFmpeg filtergraph for live streams and unpublished draft previews.
 
@@ -435,7 +447,7 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
                 raise ValueError("شناسه لایه متنی معتبر نیست.")
             check_timing(layer["effect"],layer["start_sec"],layer["duration_sec"],layer["repeat_sec"])
             image = render_text_layer(layer,cache / f"{channel}_{layer['layer_id']}.png", width, height)
-            args += ["-re", "-loop", "1", "-framerate", str(fps), "-i", image]
+            args += _still_image_input(image, layer, fps)
             layer["fit"] = "contain"
         elif solid_source(layer) is not None:
             # Native graph source: no additional input/demuxer or file.
@@ -445,7 +457,7 @@ def scene_command(connect, channel, base_file, media_root, target, text_cache=No
             next_input_index+=1
             filename = _media_file(media_root, layer["media_file"])
             if layer["kind"] == "image":
-                args += ["-re", "-loop", "1", "-framerate", str(fps), "-i", filename]
+                args += _still_image_input(filename, layer, fps)
             elif layer["kind"] == "video":
                 args += ["-re", "-stream_loop", "-1", "-i", filename]
                 if layer.get("audio_enabled") and _audio_present(filename):

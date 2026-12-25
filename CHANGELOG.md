@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.5-alpha — static scene input efficiency
+- Decode static image and text overlays once, repeating already-filtered pixels on the program timeline; movement, blinking and scheduled visibility remain live.
+- Preserve the existing looping path for per-frame alpha fades and all video/audio sources. No extra encoder, cache service or changes to scene geometry.
+- Regression tests compare exact unencoded video frame hashes against the previous looping pipeline and validate paced H.264/AAC output with mixed audio.
+
 ## 0.10.4-alpha — local frontend assets and TLS hardening
 - Serve pinned unmodified Hls.js and Bootstrap Icons/font assets locally, with upstream license notices, SHA-256 inventory and offline browser regression.
 - Remove third-party CDN trust from CSP; allow HLS's local blob worker. Cache only public vendor assets for one day, leaving authenticated data and HTML no-store.
